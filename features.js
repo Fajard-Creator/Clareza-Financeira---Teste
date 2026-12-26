@@ -76,7 +76,7 @@ function simulator(){
  },'Calcular impacto')
 }
 function settings(){
- return panel('Preferências',actions(btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
+ return panel('Preferências',actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
  panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
  panel('Fechamento e histórico','<p>'+(state.closed!=null?'Fechado até '+label(state.closed):'Todos os meses abertos')+'</p>'+actions(btn('Fechar até este mês','finish'),state.closed!=null?btn('Reabrir períodos','reopen'):'',undo?btn('Desfazer última ação','undo'):'')+state.history.slice(0,12).map(x=>line(x.msg,x.time)).join(''))+
  panel('Novidades · '+$('ver').textContent,'<p>Contas, cartões, metas, assistente local e planejamento por mês. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
@@ -151,6 +151,7 @@ function handle(a,n){
  if(a.startsWith('delete')){if(confirm('Excluir conforme o período escolhido?'))change('Exclusão registrada',()=>removePart(state.rows.find(r=>r.id===n),i,a.slice(6)));return}
  switch(a){
  case 'close':modal.close();break
+ case 'tour':tutorial();break
  case 'page':go(j);break
  case 'reveal':hidden=false;draw();break
  case 'range':range=range===6?3:6;draw();break
@@ -200,8 +201,77 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.0 beta'
-loadData()
+$('ver').textContent='1.0.1 beta'
+function tutorial(){
+ if(modal.open||hidden||blocked||$('tour'))return
+ const steps=[
+ [0,'#add','Receitas e despesas','Use + Lançamento para registrar o que entrou ou saiu.'],
+ [0,'.big','Seu saldo','Aqui entram só os valores confirmados de todas as contas.'],
+ [0,'.chart','Fluxo mensal','Compare receitas e despesas no gráfico. Para ver cada lançamento, abra o Extrato.'],
+ [2,'[data-act="goal"]','Metas','Em Planejar, toque em + Meta e defina quanto quer guardar.'],
+ [0,'#theme','Claro ou escuro','Toque na lua ou no sol para trocar o tema.']
+ ]
+ let n=0,target
+ const origin=page,y=scrollY,d=document.createElement('dialog')
+ d.id='tour'
+ d.setAttribute('aria-labelledby','tourTitle')
+ d.innerHTML=`<style>
+ #tour[open]{position:fixed;inset:0;margin:0;padding:0;border:none;width:100%;max-width:none;height:100dvh;max-height:none;overflow:hidden;background:transparent;animation:none}
+ #tour::backdrop{background:transparent;backdrop-filter:none}
+ #spot{position:absolute;box-shadow:0 0 0 200vmax #001416ad;border-radius:14px;outline:2px solid #56e6cc}
+ #tip{position:absolute;width:min(355px,94vw);background:var(--paper);border-radius:18px;padding:16px;overflow:auto}
+ #tip h2,#tip p{margin:6px 0 10px}
+ #tip div{display:flex;gap:6px}
+ #tip button{padding:8px;min-height:44px;flex:1;font-size:14px}
+ </style><aside id="spot"></aside><article id="tip" aria-live="polite"><small></small><h2 id="tourTitle"></h2><p></p><div><button>Pular</button><button>Voltar</button><button class="primary">Próximo</button></div></article>`
+ document.body.append(d)
+ const [skip,back,next]=d.querySelectorAll('button'),tip=$('tip')
+ function position(){
+ if(!d.open)return
+ const r=target.getBoundingClientRect(),h=d.clientHeight,w=d.clientWidth
+ Object.assign($('spot').style,{top:r.top-4+'px',left:r.left-4+'px',width:r.width+8+'px',height:r.height+8+'px'})
+ const below=h-r.bottom-24,above=r.top-24
+ tip.style.maxHeight=Math.max(100,below,above)+'px'
+ tip.style.top=(below>=above?r.bottom+12:r.top-12-tip.offsetHeight)+'px'
+ tip.style.left=Math.max(8,Math.min(w-tip.offsetWidth-8,r.left+(r.width-tip.offsetWidth)/2))+'px'
+ }
+ function show(){
+ const [p,sel,title,desc]=steps[n]
+ if(page!==p)go(p)
+ target=Array.from(document.querySelectorAll(sel)).pop()||document.querySelector('nav button')
+ tip.querySelector('small').textContent=(n+1)+' de '+steps.length
+ $('tourTitle').textContent=title
+ tip.querySelector('p').textContent=desc
+ back.disabled=!n
+ next.textContent=n===steps.length-1?'Concluir':'Próximo'
+ target.scrollIntoView({block:'center',behavior:'instant'})
+ position()
+ requestAnimationFrame(position)
+ setTimeout(position,230)
+ next.focus({preventScroll:true})
+ }
+ function finish(){
+ removeEventListener('resize',show)
+ observer.disconnect()
+ document.documentElement.style.overflow=previous
+ d.close();d.remove()
+ if(!modal.open){go(origin);scrollTo(0,y)}
+ }
+ const previous=document.documentElement.style.overflow
+ document.documentElement.style.overflow='hidden'
+ const observer=new MutationObserver(()=>{if(modal.open)finish()})
+ observer.observe(modal,{attributes:true,attributeFilter:['open']})
+ skip.onclick=finish
+ d.oncancel=e=>{e.preventDefault();finish()}
+ back.onclick=()=>{n--;show()}
+ next.onclick=()=>{if(++n===steps.length)finish();else show()}
+ addEventListener('resize',show)
+ d.showModal();show()
+ try{localStorage.setItem('clarezaTour','1')}catch{}
+}
+loadData().then(()=>{
+ try{if(!saved&&!localStorage.getItem(old)&&!localStorage.getItem('clarezaTour'))tutorial()}catch{}
+})
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Modo offline indisponível.'))
 
 function lastBackup(){try{return localStorage.getItem(db+'_last')}catch{return ''}}
