@@ -24,6 +24,18 @@ function home(){
 function insight(q){
  q=normalize(q)
  const list=active(i).filter(x=>x.value<0&&x.to==null),prev=active(i-1).filter(x=>x.value<0&&x.to==null)
+ const numeric=q.match(/(?:r\$\s*)?(\d[\d.]*,?\d*)\s*(mil)?/i)
+ const amountAsked=numeric?Number(numeric[1].replaceAll('.','').replace(',','.'))*(numeric[2]?1000:1):0
+ if(amountAsked&&/compr|posso|cabe/.test(q)){
+ const data=sums(i)
+ return data.inc?'Margem após a compra à vista: '+money(data.free-amountAsked)+'. Saldo confirmado hoje: '+money(total(balances(),x=>x))+'. Confira os vencimentos no simulador.':'Informe as receitas antes de avaliar a compra.'
+ }
+ if(amountAsked&&/juntar|poupar/.test(q))return budget(i).reserve?'Com a reserva atual e partindo de zero: '+Math.ceil(amountAsked/budget(i).reserve)+' meses, sem rendimentos.':'Defina uma reserva mensal para estimar o prazo.'
+ if(/aument|mais|variacao/.test(q)&&prev.length){
+ const delta=new Map()
+ for(const [sign,set] of [[1,prev],[-1,list]])for(const r of set)delta.set(r.cat,(delta.get(r.cat)||0)+sign*portion(r))
+ return [...delta].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([c,x])=>c+': '+(x>0?'+':'')+money(x)).join(' · ')+' em relação ao mês anterior.'
+ }
  const cat=list.find(r=>normalize(r.cat).length>2&&q.includes(normalize(r.cat)))?.cat
  if(cat)return cat+' · '+money(-total(list.filter(r=>r.cat===cat),r=>portion(r)))
  if(/parcela|termin/.test(q))return 'Última parcela prevista: '+(list.some(x=>x.parts>1)?label(Math.max(...list.filter(x=>x.parts>1).map(x=>Math.min(ordinal(x.date)+x.parts-1,(x.end??Infinity)-1)))):'nenhuma série ativa.')
@@ -51,20 +63,21 @@ function simulator(){
  popup('Posso comprar?',amount('price','Preço (R$)','',.01)+grid(field('parts','Parcelas','number',1,'min="1" max="48" required'),amount('rate','Juros mensais (%)',0))+amount('discount','Desconto à vista (%)',0)+select('card','Cartão',['Sem cartão',...names('cards')])+field('first','Primeiro vencimento sem cartão ou compra no cartão','date',i===current()?now():period(i)+'-01')+'<div id="results" aria-live="polite"></div>',f=>{
  const n=+f.parts,c=state.cards[f.card-1],start=ordinal(c?invoice(f.first,c):f.first),cost=finance(+f.price,n,+f.rate),cash=cents(f.price*(1-f.discount/100))
  if(+f.discount>100||!validMoney(cost)||cost*100<n-.001)return alert('Revise os valores.')
- let risk='',missing=false,output=''
+ let risk='',missing=false,output='',gap=0
  for(let j=0;j<Math.max(n,4);j++){
  const k=start+j,s=sums(k),p=j<n?portion({value:cost,parts:n},j):0
  if(p&&!s.inc)missing=true
+ if(p){const target=total(state.goals,g=>g.monthly),room=s.free+budget(k).reserve;gap+=Math.min(target,Math.max(0,room))-Math.min(target,Math.max(0,room-p))}
  if(p&&s.free<p&&!risk)risk='Margem negativa em '+label(k)+'.'
  output+=line(label(k),money(s.free)+' − '+money(p),money(s.free-p))
  }
- $('results').innerHTML=line('À vista','Desconto aplicado',money(cash))+line('Parcelado','Custo adicional de '+money(cost-cash),money(cost))+'<p>'+(missing?'Faltam receitas para avaliar todos os meses. ':risk||'Parcelas dentro da margem mensal registrada. ')+(c&&cost>c.value-used(f.card-1)?'Limite insuficiente. ':'')+'Confira o saldo antes da compra. Aportes só entram se estiverem na reserva.</p>'+output
+ $('results').innerHTML=line('À vista','Desconto aplicado',money(cash))+line('Parcelado','Custo adicional de '+money(cost-cash),money(cost))+'<p>'+(missing?'Faltam receitas para avaliar todos os meses. ':risk||'Parcelas dentro da margem mensal registrada. ')+(c&&cost>c.value-used(f.card-1)?'Limite insuficiente. ':'')+'Se a reserva cobrir primeiro as metas, a compra pode comprometer até '+money(gap)+' em aportes. Confira o saldo e os vencimentos.</p>'+output
  $('results').scrollIntoView()
  },'Calcular impacto')
 }
 function settings(){
  return panel('Preferências',actions(btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
- panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'))+'<p>Último download solicitado: '+esc(localStorage.getItem(db+'_last')||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
+ panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
  panel('Fechamento e histórico','<p>'+(state.closed!=null?'Fechado até '+label(state.closed):'Todos os meses abertos')+'</p>'+actions(btn('Fechar até este mês','finish'),state.closed!=null?btn('Reabrir períodos','reopen'):'',undo?btn('Desfazer última ação','undo'):'')+state.history.slice(0,12).map(x=>line(x.msg,x.time)).join(''))+
  panel('Novidades · '+$('ver').textContent,'<p>Contas, cartões, metas, assistente local e planejamento por mês. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
 }
@@ -190,3 +203,5 @@ document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.
 $('ver').textContent='1.0 beta'
 loadData()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Modo offline indisponível.'))
+
+function lastBackup(){try{return localStorage.getItem(db+'_last')}catch{return ''}}
