@@ -31,3 +31,9 @@ progress{width:100%;accent-color:#1caa90}.chart{display:flex;gap:4px}.chart butt
 nav{position:fixed;bottom:0;left:0;right:0;background:var(--paper);border-top:1px solid var(--line);padding:6px 2px calc(7px + env(safe-area-inset-bottom));gap:0;z-index:3}nav button{flex-direction:column;font-size:11px;padding:7px 0;gap:3px}
 #view{grid-template-columns:1fr;gap:12px}section,.hero,dialog{padding:17px}h1{font-size:20px}#tools{flex-wrap:wrap;gap:4px}#month{font-size:14px;max-width:155px}#tools button{width:36px}.grid{gap:8px}.grid b{font-size:14px}.actions button{padding-inline:9px}}
 @media(max-width:370px){header img{display:none}h1{width:100%}}
+#preview label{padding:10px 4px;border-top:1px solid var(--line);font-size:15px}
+#preview strong{display:block}
+#chosen{position:sticky;top:0;padding:10px;background:var(--tint);border-radius:12px;color:var(--ink)}
+#diff{font-size:18px;font-weight:600}
+#warning{overflow-wrap:anywhere}
+@media(max-width:470px){#view .row>div:first-child{flex-basis:44%}.row b{overflow-wrap:anywhere}dialog .row>div:first-child{flex-basis:100%}}

@@ -23,7 +23,7 @@ async function loadData(password=''){
 async function change(msg,fn,pass=secret,replace=false){
  if(busy||blocked)return toast('Gravação indisponível. Tente novamente.')
  busy=true
- const prev=state
+ const prev=state,screen={i,page,query,kind,count}
  try{
  state=structuredClone(prev)
  fn()
@@ -33,17 +33,17 @@ async function change(msg,fn,pass=secret,replace=false){
  const raw=pass?'!'+btoa(encode(new Uint8Array(await (await pack(state,pass)).arrayBuffer()))):JSON.stringify(state)
  if(localStorage.getItem(db)!==saved)throw Error('Atualizado em outra aba. Recarregue antes de salvar.')
  const copy=db+'_copy'
- if(pass!==secret||!state.auto)localStorage.removeItem(copy)
- else if(saved)try{localStorage.setItem(copy,saved)}catch{$('warning').textContent='Sem espaço para a cópia automática.'}
+ if(pass!==secret)localStorage.removeItem(copy)
+ else if(saved&&state.auto)try{localStorage.setItem(copy,saved)}catch{$('warning').textContent='Sem espaço para a cópia automática.'}
  localStorage.setItem(db,raw)
  saved=raw;secret=pass;undo=replace?null:prev
- if(pass&&localStorage.getItem(old))localStorage.removeItem(old)
- }catch(e){state=prev;busy=false;return alert(e.message||'Não foi possível salvar. Confira os dados e o espaço disponível.')}
+ try{if(!state.auto)localStorage.removeItem(copy);if(pass&&localStorage.getItem(old))localStorage.removeItem(old)}catch{$('warning').textContent='Revise as cópias locais anteriores.'}
+ }catch(e){state=prev;({i,page,query,kind,count}=screen);busy=false;return alert(e.name==='QuotaExceededError'?'Sem espaço. A alteração não foi salva. Baixe uma cópia em Ajustes.':e.message||'Não foi possível salvar. Confira os dados e o espaço disponível.')}
  busy=false;modal.close();draw();toast(msg)
 }
 function lock(error=''){
  if(busy)return
- secret='';state=empty();undo=null;pending=[];modal.close();$('form').replaceChildren()
+ secret='';state=empty();undo=null;pending=[];query='';$('toast').textContent='';modal.close();$('form').replaceChildren()
  $('view').replaceChildren();$('warning').textContent=''
  modal.oncancel=e=>e.preventDefault()
  $('form').innerHTML='<h2>Clareza bloqueado</h2><p>'+esc(error)+'</p>'+field('password','Senha','password')+'<button class="primary">Desbloquear</button>'
@@ -53,4 +53,8 @@ function lock(error=''){
 for(const ev of ['keydown','pointerdown','scroll'])addEventListener(ev,()=>last=Date.now())
 setInterval(()=>{if(secret&&Date.now()-last>300000)lock()},10000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&secret&&Date.now()-last>300000)lock()})
-addEventListener('storage',e=>{if(e.key===db)location.reload()})
+addEventListener('storage',e=>{if(e.key!==db)return
+ if(modal.open||busy){
+ $('warning').textContent='Outra aba alterou seus dados. Recarregue para continuar.'
+ alert('Os dados foram atualizados em outra aba. Copie suas alterações pendentes antes de recarregar. Não vamos substituir seus dados.')
+ }else location.reload()})

@@ -52,10 +52,10 @@ function plan(){
  panel('Metas',state.goals.map((g,j)=>line(g.name,'Meta de '+money(g.value)+' · aporte de '+money(g.monthly),money(g.saved),btn('Atualizar','goal',j))+'<progress max="'+g.value+'" value="'+g.saved+'"></progress>').join('')+actions(btn('+ Meta','goal'))+'<small>Inclua os aportes na reserva mensal. Atualize o saldo das metas manualmente.</small>')+inventory('debts','Dívidas')+inventory('assets','Investimentos e bens')
 }
 function inventory(k,t){return panel(t,state[k].map((a,j)=>line(a.name,a.note,money(a.value),btn('Editar','inventory',k+':'+j))).join('')+actions(btn('Adicionar','inventory',k+':')))}
-function used(j){return -total(state.rows.filter(r=>r.card===j),r=>r.recurring?active(current()).find(x=>x.id===r.id&&!x.done)?.value||0:outstanding(r))}
+function used(j){return cardExposure(j,current())}
 function wallet(){
  const b=balances()
- return panel('Contas',state.accounts.map((a,j)=>line(a.name,'Saldo inicial '+money(a.value),money(b[j]),btn('Editar','account',j))).join('')+actions(btn('+ Conta','account'),btn('Transferir','transfer')))+panel('Cartões',state.cards.map((a,j)=>line(a.name,'Fecha dia '+a.close+' · vence dia '+a.due+' · limite livre '+money(a.value-used(j)),money(-total(active(i).filter(r=>r.card===j&&!r.done),r=>portion(r))),btn('Fatura','invoice',j))).join('')+actions(btn('+ Cartão','card'))+'<small>Compras no fechamento entram na fatura atual. O limite considera parcelas abertas e recorrências do mês atual.</small>')+
+ return panel('Contas',state.accounts.map((a,j)=>line(a.name,'Saldo inicial '+money(a.value),money(b[j]),btn('Conferir saldo','reconcile',j)+btn('Editar','account',j))).join('')+actions(btn('+ Conta','account'),btn('Transferir','transfer')))+panel('Cartões',state.cards.map((a,j)=>line(a.name,'Fecha dia '+a.close+' · vence dia '+a.due+' · limite livre hoje '+money(a.value-used(j)),money(-total(active(i).filter(r=>r.card===j&&!r.done),r=>portion(r))),btn('Fatura','invoice',j))).join('')+actions(btn('+ Cartão','card'))+'<small>Compras no fechamento entram na fatura atual. O limite considera parcelas abertas e recorrências em aberto até hoje.</small>')+
  panel('Patrimônio estimado',grid(metric('Contas e bens',total(b,x=>x)+total(state.assets,x=>x.value)),metric('Dívidas cadastradas',total(state.debts,x=>x.value)))+'<p>Inventário manual. Registre as faturas entre as dívidas se desejar incluí-las.</p>')+
  panel('Orçamento em família','<p>Perfis neste aparelho. Sem sincronização entre dispositivos.</p>'+state.people.map(a=>line(a.name,'Despesas no mês',money(-total(active(i).filter(r=>r.person===a.name&&r.value<0&&r.to==null),r=>portion(r))))).join('')+actions(btn('+ Pessoa','person')))
 }
@@ -79,7 +79,7 @@ function settings(){
  return panel('Preferências',actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
  panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
  panel('Fechamento e histórico','<p>'+(state.closed!=null?'Fechado até '+label(state.closed):'Todos os meses abertos')+'</p>'+actions(btn('Fechar até este mês','finish'),state.closed!=null?btn('Reabrir períodos','reopen'):'',undo?btn('Desfazer última ação','undo'):'')+state.history.slice(0,12).map(x=>line(x.msg,x.time)).join(''))+
- panel('Novidades · '+$('ver').textContent,'<p>Contas, cartões, metas, assistente local e planejamento por mês. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
+ panel('Novidades · '+$('ver').textContent,'<p>Conferência de saldo, alertas de duplicidade por conta e pesquisa por valor nas faturas. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
 }
 function capture(voice){
  popup(voice?'Registrar por voz':'Ler comprovante','<p>Revise os dados antes de salvar. Você também pode colar o texto do banco.</p>'+(voice?'<small>O reconhecimento de voz pode enviar áudio ao serviço do navegador.</small>'+actions(btn('Iniciar microfone','listen')):field('photo','Imagem para leitura local','file','','accept="image/*"'))+'<label>Texto<textarea required id="phrase" name="phrase" placeholder="Gastei 85 reais no mercado ontem"></textarea></label><p id="feedback"></p>',f=>{
@@ -107,19 +107,26 @@ function listen(){
 }
 function importFile(){
  pending=[]
- popup('Importar extrato','<p>OFX em reais ou CSV UTF-8. Cabeçalho do CSV</p><code>data;descricao;valor;categoria</code><p>Use AAAA-MM-DD e despesas negativas. Aceita ainda as colunas parcelas e recorrente.</p>'+select('account','Conta',names('accounts'))+field('file','Arquivo de até 5 MB','file','','accept=".csv,.ofx" required')+'<div id="preview"></div>',f=>{
+ popup('Importar extrato','<p>OFX em reais ou CSV UTF-8. Cabeçalho do CSV</p><code>data;descricao;valor;categoria</code><p>Use AAAA-MM-DD e despesas negativas. Aceita ainda as colunas parcelas e recorrente.</p>'+select('account','Conta',names('accounts'))+select('status','Após importar',['Manter pendentes','Confirmar os avulsos até hoje'])+field('file','Arquivo de até 5 MB','file','','accept=".csv,.ofx" required')+'<div id="preview"></div>',f=>{
  const rows=pending.filter((_,j)=>$('imp'+j).checked)
  if(!rows.length)return alert('Selecione registros.')
- change('Importação de '+rows.length+' registros',()=>{for(const r of rows){r.account=+f.account;r.skip=[];r.paid={};state.rows.push(r)}i=ordinal(rows[0].date);page=1})
+ if(rows.some(r=>r.duplicate)&&!confirm('Você marcou registros com alertas. Importar mesmo assim?'))return
+ change('Importação de '+rows.length+' registros',()=>{for(const r of rows){r.account=+f.account;r.skip=[];r.paid={};if(+f.status&&r.date<=now()&&!r.recurring&&r.parts===1)r.paid[ordinal(r.date)]=r.date;delete r.reason;delete r.duplicate;state.rows.push(r)}i=ordinal(rows[0].date);page=1;kind=0;query='';count=50})
  },'Importar selecionados')
  $('file').onchange=async e=>{
- pending=[];const file=e.target.files[0],preview=$('preview')
+ pending=[];const file=e.target.files[0],preview=$('preview');$('account').onchange=null;preview.textContent='Lendo arquivo…'
  try{
  if(!file||file.size>5000000)throw Error('Selecione um arquivo de até 5 MB.')
  const s=await file.text()
  if(!e.target.isConnected||file!==e.target.files[0])return
- const {found,duplicates}=/<OFX[> ]/i.test(s)?parseOFX(s):parseCSV(s)
- pending=found;preview.innerHTML='<p>'+found.length+' registros pendentes. '+duplicates+' possíveis duplicatas desmarcadas.</p>'+found.map((r,j)=>'<label><input type="checkbox" id="imp'+j+'" '+(r.duplicate?'':'checked')+'>'+esc(r.date+' · '+r.desc+' · '+r.cat+' · '+money(r.value))+'</label>').join('')
+ const {found}=/<OFX[> ]/i.test(s)?parseOFX(s):parseCSV(s)
+ function review(){
+ pending=reviewImport(found,+$('account').value)
+ preview.innerHTML='<p>'+pending.length+' registros. '+pending.filter(r=>r.duplicate).length+' para revisar, desmarcados por precaução. Trocar de conta refaz a seleção.</p><p id="chosen" aria-live="polite"></p>'+pending.map((r,j)=>'<label><input type="checkbox" id="imp'+j+'" '+(r.duplicate?'':'checked')+'>'+esc(r.date+' · '+r.desc+' · '+r.cat+' · '+money(r.value))+(r.reason?'<strong class="negative"> · '+esc(r.reason)+'</strong>':'')+'</label>').join('')
+ const update=()=>{const rows=pending.filter((_,j)=>$('imp'+j).checked);$('chosen').textContent=rows.length+' selecionados · valor líquido dos registros '+money(total(rows,r=>r.value))}
+ preview.onchange=update;update()
+ }
+ $('account').onchange=review;review()
  }catch(err){preview.textContent=err.message}
  }
 }
@@ -171,10 +178,17 @@ function handle(a,n){
  popup(({goal:'Meta',account:'Conta',person:'Pessoa',card:'Cartão',inventory:'Posição manual'})[a],field('name','Nome','text',x.name)+(a==='person'?'':amount('value',a==='account'?'Saldo inicial':a==='card'?'Limite':'Valor',x.value??'',a==='account'?-1e9:a==='goal'?.01:0))+(a==='card'?grid(day('close','Fechamento'),day('due','Vencimento')):a==='goal'?amount('saved','Já economizado',x.saved||0)+amount('monthly','Aporte mensal',x.monthly||0):a==='inventory'?field('note','Observações','text',x.note,''):''),
  f=>{if(!f.name.trim())return;for(const key of ['value','saved','monthly','close','due'])if(key in f)f[key]=+f[key];change('Cadastro atualizado',()=>state[k][index===''?list.length:+index]=f)})
  break}
+ case 'reconcile':{
+ const balance=balances()[j],rows=active(i).filter(r=>r.account===j||r.to===j)
+ popup('Conferir · '+esc(names('accounts')[j]),line('Saldo confirmado hoje','Inclui todos os meses',money(balance))+amount('statement','Saldo observado no banco','',-1e9)+'<p id="diff" aria-live="polite"></p><p>Esta comparação não altera o saldo. Confira as pendências e transferências de '+label(i)+'.</p>'+movements(rows))
+ $('statement').oninput=e=>{$('diff').textContent=e.target.value?'Banco menos Clareza: '+money(cents(+e.target.value-balance)):''}
+ break}
  case 'invoice':{
- const rows=active(i).filter(r=>r.card===j)
- popup('Fatura · '+esc(names('cards')[j]),line('Total',label(i),money(-total(rows,r=>portion(r))))+movements(rows)+btn('Confirmar pagamentos pendentes','paycard',n));break}
- case 'paycard':if(confirm('Confirmar pagamentos nas contas indicadas nos lançamentos?'))change('Fatura confirmada',()=>{const ids=new Set(active(i).filter(r=>r.card===j&&!r.done).map(x=>x.id));state.rows.forEach(r=>{if(ids.has(r.id))r.paid[i]=now()})});break
+ const rows=active(i).filter(r=>r.card===j),open=rows.filter(r=>!r.done)
+ popup('Fatura · '+esc(names('cards')[j]),line('Total',label(i),money(-total(rows,r=>portion(r))))+line('Em aberto',open.length+' pendentes',money(-total(open,r=>portion(r))))+(open.length?btn('Confirmar pagamentos pendentes','paycard',n):'')+field('billsearch','Buscar na fatura por descrição ou valor','search','','')+'<div id="billlist">'+movements(rows)+'</div>')
+ $('billsearch').oninput=e=>$('billlist').innerHTML=movements(rows.filter(r=>matches(r,e.target.value)))
+ break}
+ case 'paycard':if(confirm('Registrar os pagamentos nas contas indicadas? Não registre a fatura como outra despesa. Nenhum dinheiro será enviado.'))change('Fatura confirmada',()=>{const ids=new Set(active(i).filter(r=>r.card===j&&!r.done).map(x=>x.id));state.rows.forEach(r=>{if(ids.has(r.id))r.paid[i]=now()})});break
  case 'light':case 'dark':case 'auto':theme={light:'0',dark:'1',auto:'auto'}[a];paint();break
  case 'up':change('Ordem atualizada',()=>state.order.splice(j-1,0,...state.order.splice(j,1)));break
  case 'finish':if(confirm('Bloquear alterações até '+label(i)+'?'))change('Período fechado',()=>state.closed=Math.max(state.closed||0,i));break
@@ -201,7 +215,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.0.1 beta'
+$('ver').textContent='1.1 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[
