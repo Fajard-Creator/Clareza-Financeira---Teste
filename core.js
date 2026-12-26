@@ -1,0 +1,149 @@
+const $=id=>document.getElementById(id), money=x=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(x||0), cents=n=>Math.round(n*100)/100, id=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36), key='clareza_local_v3';
+const today=new Date(), iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const ordinal=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7))-1;
+const label=i=>new Date(Math.floor(i/12),i%12,1).toLocaleDateString('pt-BR',{month:'short',year:'2-digit'});
+function fingerprint(r){return JSON.stringify([r.date,r.desc.trim().toLowerCase(),r.value])}
+function parseCSV(text){
+ const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),header=lines.shift().toLowerCase(),base='data;descricao;valor;categoria';
+ const columns=header===base?4:header===base+';parcelas;recorrente'?6:0;
+ if(!columns)throw Error('Confira o cabeçalho do CSV.');
+ const seen=new Set(state.rows.map(fingerprint)),found=[],series=new Map();
+ for(const item of state.rows.filter(x=>x.recurring||x.parts>1)){
+ const name=normalize(item.desc);if(!series.has(name))series.set(name,[]);series.get(name).push(item)
+ }
+ lines.forEach((line,i)=>{
+ if(!line.trim())return;
+ const fields=line.split(';').map(x=>x.trim()),[date,desc,raw,cat,count='1',repeat='nao']=fields,value=Number(raw?.replace(',','.')),parts=Number(count);
+ if(fields.length!==columns||!/^\d{4}-\d\d-\d\d$/.test(date)||iso(new Date(date+'T12:00:00'))!==date||!desc||!cat||!/^[-+]?\d+([,.]\d{1,2})?$/.test(raw)||!validMoney(Math.abs(value))||!value||!Number.isInteger(parts)||parts<1||parts>48||!['sim','nao'].includes(repeat)||parts>1&&(repeat==='sim'||value>0))throw Error('Confira a linha '+(i+2)+'. Use data AAAA-MM-DD e valor com até duas casas decimais.');
+ const r={date,desc,value,cat,parts,recurring:repeat==='sim',id:id()},k=fingerprint(r);
+ r.duplicate=seen.has(k)||(series.get(normalize(desc))||[]).some(item=>{
+ const offset=ordinal(date)-ordinal(item.date);
+ return offset>=0&&(item.recurring||offset<item.parts)&&portion(item,item.recurring?0:offset)===value&&dateInMonth(item,date.slice(0,7))===date
+ });seen.add(k);found.push(r)
+ });
+ return {found,duplicates:found.filter(r=>r.duplicate).length}
+}
+function validMoney(n){return Number.isFinite(n)&&n>=0&&n<=1e9&&Math.abs(n-cents(n))<1e-7}
+function normalize(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
+function validate(s){
+ if(!s||!Array.isArray(s.rows)||!validMoney(s.reserve)||!validMoney(s.limit??0)||s.rows.length>90000)throw Error();
+ const ids=new Set();
+ const rows=s.rows.map(r=>{const {id,date,desc,cat,value,parts,recurring}=r;
+ if(typeof id!=='string'||!id||ids.has(id)||typeof date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(date)||iso(new Date(date+'T12:00:00'))!==date||![desc,cat].every(x=>typeof x==='string'&&x.trim())||!validMoney(Math.abs(value))||typeof value!=='number'||!value||!Number.isInteger(parts)||parts<1||parts>48||typeof recurring!=='boolean'||parts>1&&(recurring||value>0))throw Error();
+ ids.add(id);return {...r,id,date,desc,cat,value,parts,recurring}
+ });
+ return upgrade({...s,rows,limit:s.limit??0})
+}
+function dateInMonth(r,period=now().slice(0,7)){
+ const [y,m]=period.split('-').map(Number);
+ return period+'-'+String(Math.min(+r.date.slice(-2),new Date(y,m,0).getDate())).padStart(2,'0')
+}
+function guess(desc){
+ const same=state.rows.find(r=>normalize(r.desc)===normalize(desc)&&r.value<0);
+ if(same)return same.cat;
+ const d=normalize(desc);
+ return [['Alimentação',/mercado|padaria|ifood|restaurante/],['Transporte',/uber|combustivel|posto |estacionamento/],['Saúde',/farmacia|drogaria|clinica/],['Moradia',/aluguel|condominio|energia/],['Lazer',/cinema|netflix|spotify/]].find(x=>x[1].test(d))?.[0]||'Outros'
+}
+function parseOFX(text){
+ if(!/<CURDEF>\s*BRL\b/i.test(text)||/<CURDEF>\s*(?!BRL)[A-Z]{3}/i.test(text))throw Error('Use um extrato OFX em reais (BRL).');
+ const chunks=text.split(/<STMTTRN>/i).slice(1);
+ if(!chunks.length)throw Error('Nenhuma transação encontrada no OFX.');
+ const lines=chunks.map((block,j)=>{
+ const part=block.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0];
+ const read=tag=>(part.match(new RegExp('<'+tag+'>\\s*([^<\\r\\n]+)','i'))?.[1]||'').trim().replaceAll(';',' ');
+ const date=read('DTPOSTED').slice(0,8),raw=read('TRNAMT'),desc=read('NAME')||read('MEMO')||read('TRNTYPE');
+ if(!/^\d{8}$/.test(date)||!desc||!/^[-+]?\d+([.,]\d{1,2}0*)?$/.test(raw))throw Error('Confira o registro OFX '+(j+1)+'.');
+ const value=Number(raw.replace(',','.'));
+ return [date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6),desc,value.toFixed(2),value>0?'Renda':guess(desc).replaceAll(';',' ')].join(';')
+ });
+ return parseCSV(['data;descricao;valor;categoria',...lines].join('\n'))
+}
+const encoder=new TextEncoder();
+async function protect(pass,salt){
+ if(pass.length<12)throw Error();
+ const raw=await crypto.subtle.importKey('raw',encoder.encode(pass),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+}
+async function pack(data,pass){
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const body=await crypto.subtle.encrypt({name:'AES-GCM',iv},await protect(pass,salt),encoder.encode(JSON.stringify(validate(data))));
+ return new Blob(['CLR1',salt,iv,body])
+}
+async function unpack(bytes,pass){
+ if(new TextDecoder().decode(bytes.slice(0,4))!=='CLR1')throw Error();
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(20,32)},await protect(pass,bytes.slice(4,20)),bytes.slice(32));
+ return validate(JSON.parse(new TextDecoder().decode(plain)))
+}
+const period=i=>Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0')
+const now=()=>iso(new Date()), current=()=>ordinal(now())
+const portion=(r,i=r.index||0)=>{
+ const total=Math.round(Math.abs(r.value)*100)
+ return Math.sign(r.value)*(Math.floor(total/r.parts)+(i<total%r.parts?1:0))/100
+}
+function upgrade(data){
+ const obj={accounts:[{name:'Principal',value:0}],cards:[],goals:[],assets:[],debts:[],people:[],budgets:{},history:[],order:['Resumo','Em foco','Agenda','Categorias','Fluxo mensal','Recentes'],...data}
+ for(const k of ['accounts','cards','goals','assets','debts','people','history','order'])if(!Array.isArray(obj[k]))throw Error('Formato inválido')
+ if(!obj.accounts.length||!obj.budgets||typeof obj.budgets!=='object')throw Error()
+ for(const r of obj.rows){
+  r.account??=0;r.paid??={};r.skip??=[]
+  if(!obj.accounts[r.account]||!Array.isArray(r.skip)||typeof r.paid!=='object'||!r.paid)throw Error('Dados inválidos')
+ }
+ return obj
+}
+function active(i){
+ const list=[]
+ for(const r of state.rows){
+ const j=i-ordinal(r.date)
+ if(j<0||i>=r.end||(!r.recurring&&j>=r.parts)||r.skip.includes(i))continue
+ list.push({...r,index:r.recurring?0:j,due:dateInMonth(r,period(i)),done:!!r.paid[i]})
+ }
+ return list
+}
+function budget(i){
+ const k=Object.keys(state.budgets).map(Number).filter(x=>x<=i).sort((a,b)=>b-a)[0]
+ return state.budgets[k]||{reserve:state.reserve,limit:state.limit}
+}
+const total=(arr,fn)=>arr.reduce((n,r)=>n+Math.round(fn(r)*100),0)/100
+function sums(i){
+ const list=active(i).filter(r=>r.to==null)
+ const inc=total(list.filter(r=>r.value>0),r=>portion(r)),out=-total(list.filter(r=>r.value<0),r=>portion(r))
+ return {inc,out:out||0,free:cents(inc-out-budget(i).reserve)}
+}
+function balances(){
+ const b=state.accounts.map(a=>a.value)
+ for(const r of state.rows)for(const [k,d] of Object.entries(r.paid)){
+ if(!d||d>now()||+k>=r.end||r.skip.includes(+k))continue
+ const n=portion(r,r.recurring?0:+k-ordinal(r.date))
+ b[r.account]=cents(b[r.account]+n)
+ if(r.to!=null)b[r.to]=cents(b[r.to]-n)
+ }
+ return b
+}
+function invoice(date,c){
+ const i=ordinal(date)+(+date.slice(-2)>c.close?1:0)+(c.due<=c.close?1:0)
+ return dateInMonth({date:'00'+String(c.due).padStart(2,'0')},period(i))
+}
+function outstanding(r){
+ if(r.recurring)return 0
+ let n=0
+ for(let j=0;j<r.parts;j++){
+ const k=ordinal(r.date)+j
+ if(k>=r.end||r.skip.includes(k)||r.paid[k])continue
+ n+=Math.round(portion(r,j)*100)
+ }
+ return n/100
+}
+function removePart(r,i,scope){
+ if(scope==='all')state.rows=state.rows.filter(t=>t!==r)
+ else if(scope==='next')r.end=i
+ else r.skip.push(i)
+}
+function finance(price,n,rate){
+ const f=rate/100
+ return cents(f?price*f/(1-Math.pow(1+f,-n))*n:price)
+}
+function checkClosed(before,after){
+ if(before.closed==null)return
+ const snap=data=>JSON.stringify([data.accounts.map(a=>a.value),data.rows.filter(r=>ordinal(r.date)<=before.closed).map(r=>({...r,end:r.end<=before.closed?r.end:null,skip:r.skip.filter(k=>k<=before.closed),paid:Object.fromEntries(Object.entries(r.paid).filter(([k])=>+k<=before.closed))})),Object.entries(data.budgets).filter(([k])=>+k<=before.closed)])
+ if(snap(before)!==snap(after))throw Error('Período fechado. Reabra em Ajustes para alterar o histórico.')
+}
