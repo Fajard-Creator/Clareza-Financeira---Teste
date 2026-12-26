@@ -29,6 +29,19 @@ async function test(){
  const bytes=new Uint8Array(await (await pack(state,pass)).arrayBuffer())
  assert.deepEqual(await unpack(bytes,pass),state)
  await assert.rejects(unpack(bytes,pass+'x'))
+ state.rows=[{...r,account:0,card:0,parts:1,value:-50,recurring:true,paid:{[i]:now()},skip:[]}]
+ assert.equal(cardExposure(0,i+2),100)
+ removePart(state.rows[0],i+1,'one')
+ assert.equal(cardExposure(0,i+2),50)
+ const record={...r,parts:1,date:'2026-03-31',value:-50}
+ assert.equal(reviewImport([record],0)[0].duplicate,true)
+ assert.equal(reviewImport([record],1)[0].duplicate,false)
+ assert.equal(reviewImport([{...record,date:'2026-02-28'}],0)[0].duplicate,false)
+ assert.equal(reviewImport([{...record,desc:'Pagamento de fatura'}],1)[0].duplicate,true)
+ const ofx=parseOFX('<CURDEF>BRL<STMTTRN><FITID>A123<DTPOSTED>20260410<TRNAMT>-10<NAME>Mercado').found[0]
+ assert.equal(ofx.bankId,'A123')
+ assert.equal(reviewImport([ofx,{...ofx,desc:'Nome alterado'}],0)[1].duplicate,true)
+ assert.throws(()=>parseCSV('data;descricao;valor;categoria;parcelas;recorrente\n2026-03-01;Teste;-0,01;Outros;2;nao'))
  state.rows=Array.from({length:10000},(_,j)=>({...r,id:String(j),skip:[],paid:{}}))
  console.time('10 mil registros');assert.equal(sums(i).out,333400);console.timeEnd('10 mil registros')
 }

@@ -2,26 +2,19 @@ const $=id=>document.getElementById(id), money=x=>new Intl.NumberFormat('pt-BR',
 const today=new Date(), iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const ordinal=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7))-1;
 const label=i=>new Date(Math.floor(i/12),i%12,1).toLocaleDateString('pt-BR',{month:'short',year:'2-digit'});
-function fingerprint(r){return JSON.stringify([r.date,r.desc.trim().toLowerCase(),r.value])}
+function fingerprint(r){return JSON.stringify([r.date,normalize(r.desc).replace(/\s+/g,' '),r.value])}
 function parseCSV(text){
  const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),header=lines.shift().toLowerCase(),base='data;descricao;valor;categoria';
  const columns=header===base?4:header===base+';parcelas;recorrente'?6:0;
  if(!columns)throw Error('Confira o cabeçalho do CSV.');
- const seen=new Set(state.rows.map(fingerprint)),found=[],series=new Map();
- for(const item of state.rows.filter(x=>x.recurring||x.parts>1)){
- const name=normalize(item.desc);if(!series.has(name))series.set(name,[]);series.get(name).push(item)
- }
+ const found=[];
  lines.forEach((line,i)=>{
  if(!line.trim())return;
  const fields=line.split(';').map(x=>x.trim()),[date,desc,raw,cat,count='1',repeat='nao']=fields,value=Number(raw?.replace(',','.')),parts=Number(count);
- if(fields.length!==columns||!/^\d{4}-\d\d-\d\d$/.test(date)||iso(new Date(date+'T12:00:00'))!==date||!desc||!cat||!/^[-+]?\d+([,.]\d{1,2})?$/.test(raw)||!validMoney(Math.abs(value))||!value||!Number.isInteger(parts)||parts<1||parts>48||!['sim','nao'].includes(repeat)||parts>1&&(repeat==='sim'||value>0))throw Error('Confira a linha '+(i+2)+'. Use data AAAA-MM-DD e valor com até duas casas decimais.');
- const r={date,desc,value,cat,parts,recurring:repeat==='sim',id:id()},k=fingerprint(r);
- r.duplicate=seen.has(k)||(series.get(normalize(desc))||[]).some(item=>{
- const offset=ordinal(date)-ordinal(item.date);
- return offset>=0&&(item.recurring||offset<item.parts)&&portion(item,item.recurring?0:offset)===value&&dateInMonth(item,date.slice(0,7))===date
- });seen.add(k);found.push(r)
+ if(fields.length!==columns||!/^\d{4}-\d\d-\d\d$/.test(date)||iso(new Date(date+'T12:00:00'))!==date||!desc||!cat||!/^[-+]?\d+([,.]\d{1,2})?$/.test(raw)||!validMoney(Math.abs(value))||!value||!Number.isInteger(parts)||parts<1||parts>48||Math.round(Math.abs(value)*100)<parts||!['sim','nao'].includes(repeat)||parts>1&&(repeat==='sim'||value>0))throw Error('Confira a linha '+(i+2)+'. Use data AAAA-MM-DD e valor com até duas casas decimais.');
+ const r={date,desc,value,cat,parts,recurring:repeat==='sim',id:id()};found.push(r)
  });
- return {found,duplicates:found.filter(r=>r.duplicate).length}
+ const reviewed=reviewImport(found,0);return {found:reviewed,duplicates:reviewed.filter(r=>r.duplicate).length}
 }
 function validMoney(n){return Number.isFinite(n)&&n>=0&&n<=1e9&&Math.abs(n-cents(n))<1e-7}
 function normalize(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
@@ -46,17 +39,17 @@ function guess(desc){
 }
 function parseOFX(text){
  if(!/<CURDEF>\s*BRL\b/i.test(text)||/<CURDEF>\s*(?!BRL)[A-Z]{3}/i.test(text))throw Error('Use um extrato OFX em reais (BRL).');
- const chunks=text.split(/<STMTTRN>/i).slice(1);
+ const bankIds=[];const chunks=text.split(/<STMTTRN>/i).slice(1);
  if(!chunks.length)throw Error('Nenhuma transação encontrada no OFX.');
  const lines=chunks.map((block,j)=>{
  const part=block.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0];
  const read=tag=>(part.match(new RegExp('<'+tag+'>\\s*([^<\\r\\n]+)','i'))?.[1]||'').trim().replaceAll(';',' ');
- const date=read('DTPOSTED').slice(0,8),raw=read('TRNAMT'),desc=read('NAME')||read('MEMO')||read('TRNTYPE');
+ bankIds.push(read('FITID'));const date=read('DTPOSTED').slice(0,8),raw=read('TRNAMT'),desc=read('NAME')||read('MEMO')||read('TRNTYPE');
  if(!/^\d{8}$/.test(date)||!desc||!/^[-+]?\d+([.,]\d{1,2}0*)?$/.test(raw))throw Error('Confira o registro OFX '+(j+1)+'.');
  const value=Number(raw.replace(',','.'));
  return [date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6),desc,value.toFixed(2),value>0?'Renda':guess(desc).replaceAll(';',' ')].join(';')
  });
- return parseCSV(['data;descricao;valor;categoria',...lines].join('\n'))
+ const result=parseCSV(['data;descricao;valor;categoria',...lines].join('\n'));result.found.forEach((r,j)=>{if(bankIds[j])r.bankId=bankIds[j]});return result
 }
 const encoder=new TextEncoder();
 async function protect(pass,salt){
@@ -146,4 +139,41 @@ function checkClosed(before,after){
  if(before.closed==null)return
  const snap=data=>JSON.stringify([data.accounts.map(a=>a.value),data.rows.filter(r=>ordinal(r.date)<=before.closed).map(r=>({...r,end:r.end<=before.closed?r.end:null,skip:r.skip.filter(k=>k<=before.closed),paid:Object.fromEntries(Object.entries(r.paid).filter(([k])=>+k<=before.closed))})),Object.entries(data.budgets).filter(([k])=>+k<=before.closed)])
  if(snap(before)!==snap(after))throw Error('Período fechado. Reabra em Ajustes para alterar o histórico.')
+}
+
+function relevant(r,k){
+ const offset=k-ordinal(r.date)
+ return offset>=0&&(r.end==null||k<r.end)&&!r.skip.includes(k)&&(r.recurring||offset<r.parts)
+}
+function cardExposure(j,k){
+ return -total(state.rows.filter(r=>r.card===j),r=>{
+ if(!r.recurring)return outstanding(r)
+ const first=ordinal(r.date),last=Math.min(k,(r.end??Infinity)-1)
+ let count=Math.max(0,last-first+1)
+ for(const m of new Set([...r.skip,...Object.keys(r.paid).map(Number)])){
+ if(m>=first&&m<=last&&(r.skip.includes(m)||r.paid[m]))count--
+ }
+ return count*r.value
+ })
+}
+function reviewImport(rows,account){
+ const known=new Set(), repeated=new Map(),ids=new Set()
+ for(const r of state.rows){
+ if(r.account!==account)continue
+ if(relevant(r,ordinal(r.date)))known.add(fingerprint(r))
+ if(r.purchase)known.add(fingerprint({...r,date:r.purchase}))
+ if(r.bankId)ids.add(r.bankId)
+ if(r.parts>1||r.recurring){
+ const name=normalize(r.desc)
+ if(!repeated.has(name))repeated.set(name,[])
+ repeated.get(name).push(r)
+ }
+ }
+ return rows.map(r=>{
+ const name=normalize(r.desc),k=ordinal(r.date),key=fingerprint(r)
+ const same=known.has(key)||(repeated.get(name)||[]).some(t=>relevant(t,k)&&dateInMonth(t,r.date.slice(0,7))===r.date&&portion(t,t.recurring?0:k-ordinal(t.date))===r.value)
+ const reason=r.bankId&&ids.has(r.bankId)?'Identificador OFX já encontrado':same?'Possível repetição':r.value<0&&/fatura|pag(?:amento|to|to\.)? (?:de )?cartao/.test(name)?'Confira se a fatura já está lançada':''
+ known.add(key);if(r.bankId)ids.add(r.bankId)
+ return {...r,account,reason,duplicate:!!reason}
+ })
 }

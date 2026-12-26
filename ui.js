@@ -45,14 +45,17 @@ function draw(){
  if(!hidden&&page===1){$('search').oninput=e=>{query=e.target.value;count=50;$('list').innerHTML=listing()};$('kind').onchange=e=>{kind=+e.target.value;count=50;$('list').innerHTML=listing()}}
 }
 function movements(rows){
- return rows.map(r=>line(r.desc,(r.done?'Confirmado':'Pendente')+' · '+r.due.split('-').reverse().join('/')+' · '+r.cat+' · '+names('accounts')[r.account]+(r.parts>1?' · '+(r.index+1)+'/'+r.parts:r.recurring?' · Mensal':''),money(portion(r)),btn('Detalhes','details',r.id))).join('')||'<p>Nenhuma movimentação.</p>'
+ return rows.map(r=>line(r.desc,(r.done?'Confirmado':'Pendente')+' · '+r.due.split('-').reverse().join('/')+' · '+r.cat+' · '+names('accounts')[r.account]+(r.to!=null?' → '+names('accounts')[r.to]:'')+(r.card!=null?' · '+names('cards')[r.card]:'')+(r.parts>1?' · '+(r.index+1)+'/'+r.parts:r.recurring?' · Mensal':''),r.to!=null?'Transferência · '+money(Math.abs(r.value)):money(portion(r)),btn('Detalhes','details',r.id))).join('')||'<p>Nenhuma movimentação.</p>'
+}
+function matches(r,q){
+ return normalize([r.desc,r.cat,r.person,names('accounts')[r.account],names('accounts')[r.to],names('cards')[r.card],money(Math.abs(portion(r))),Math.abs(portion(r)).toFixed(2)].join(' ')).includes(normalize(q))
 }
 function listing(){
- const rows=active(i).filter(r=>normalize([r.desc,r.cat,r.person].join(' ')).includes(normalize(query))&&[true,!r.done,r.done,r.value>0,r.value<0,r.recurring,r.parts>1][kind||0]).sort((a,b)=>b.due.localeCompare(a.due))
- return movements(rows.slice(0,count))+(rows.length>count?btn('Mostrar mais','more'):'')
+ const rows=active(i).filter(r=>matches(r,query)&&[true,!r.done,r.done,r.value>0,r.value<0&&r.to==null,r.recurring,r.parts>1,r.to!=null,r.card!=null][kind||0]).sort((a,b)=>b.due.localeCompare(a.due))
+ return '<p>'+rows.length+' movimentações · líquido sem transferências '+money(total(rows.filter(r=>r.to==null),r=>portion(r)))+'</p>'+movements(rows.slice(0,count))+(rows.length>count?btn('Mostrar mais','more'):'')
 }
 function ledger(){
- return panel('Movimentações',actions(btn('Importar','import'),btn('Por voz','voice'),btn('Comprovante','receipt'),btn('Exportar CSV','csv'))+grid(field('search','Buscar','search',query,''),select('kind','Filtrar',['Todos','Pendentes','Confirmados','Entradas','Saídas','Mensais','Parcelas'],kind))+'<div id="list">'+listing()+'</div>','wide')
+ return panel('Movimentações',actions(btn('Importar','import'),btn('Por voz','voice'),btn('Comprovante','receipt'),btn('Exportar CSV','csv'))+grid(field('search','Buscar','search',query,''),select('kind','Filtrar',['Todos','Pendentes','Confirmados','Entradas','Saídas','Mensais','Parcelas','Transferências','Cartões'],kind))+'<div id="list">'+listing()+'</div>','wide')
 }
 function details(id){
  const r=active(i).find(r=>r.id===id)
@@ -68,19 +71,23 @@ function entry(original,scope='all',preset={}){
  select('type','Operação',['Despesa','Receita','Transferência'],r.to!=null?2:r.value>0?1:0)+field('desc','Descrição','text',r.desc)+amount('value','Valor total (R$)',Math.abs(value)||'',.01)+field('date','Data da compra ou movimentação','date',date)+select('account','Conta',names('accounts'),r.account)+select('to','Destino',names('accounts'),r.to)+select('card','Cartão',['Sem cartão',...names('cards')],split?0:(r.card??-1)+1)+field('cat','Categoria','text',r.cat||'','list="cats"')+'<datalist id="cats">'+cats.map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist>'+grid(field('parts','Parcelas','number',one?1:r.parts?(split?r.parts-occ.index:r.parts):1,'min="1" max="48" required'),select('repeat','Frequência',['Única','Mensal'],!one&&r.recurring?1:0))+select('done','Primeiro lançamento',['Pendente','Confirmado'],(split?occ.done:r.paid?.[ordinal(r.date||date)])?1:0)+field('person','Pessoa responsável (opcional)','text',r.person,'list="people"')+'<datalist id="people">'+names('people').map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist><small>Em uma série, confira as confirmações após trocar datas. Ao editar uma parcela, use a data do vencimento.</small>',f=>{
  const tr=f.type==='2',inc=f.type==='1',card=split?r.card:+f.card-1
  const parts=inc||tr||one||+f.repeat?1:+f.parts
+ if(+f.done&&f.date>now()&&!confirm('A data é futura. Confirmar agora e alterar o saldo de hoje?'))return
  if(!f.desc.trim()||tr&&+f.to===+f.account||Math.round(+f.value*100)<parts)return alert('Confira descrição, contas e valor por parcela.')
  const due=card>=0&&!tr&&!inc&&!split?invoice(f.date,state.cards[card]):f.date
  const k=ordinal(due)
  const item={id:original&&!split?r.id:id(),date:due,value:cents(+f.value*(inc?1:-1)),desc:f.desc.trim(),cat:tr?'Transferência':f.cat.trim()||(inc?'Renda':guess(f.desc)),person:f.person,account:+f.account,parts,recurring:!tr&&!one&&!!+f.repeat,paid:{},skip:[]}
  if(tr)item.to=+f.to
  else if(card>=0&&!inc){item.card=card;item.purchase=split?r.purchase:f.date}
+ if(original&&!split&&r.bankId)item.bankId=r.bankId;
  if(original&&!one){
  item.end=r.end;item.skip=r.skip.filter(x=>x>=k)
  for(const [m,d] of Object.entries(r.paid))if(+m>=k&&(item.recurring||+m<k+parts))item.paid[m]=d
  }
  if(+f.done)item.paid[k]=item.paid[k]||now();else delete item.paid[k]
- if(!original&&state.rows.some(x=>fingerprint(x)===fingerprint(item))&&!confirm('Possível duplicata. Adicionar mesmo assim?'))return
- change(original?'Lançamento atualizado':'Lançamento registrado',()=>{if(original)removePart(state.rows.find(x=>x.id===r.id),i,scope);state.rows.push(item);i=k})
+ if(original&&scope==='all'&&(r.recurring||r.parts>1)&&!confirm('Aplicar a edição a toda a série, inclusive ao histórico?'))return
+ const warning=!original&&reviewImport([item],item.account)[0].reason
+ if(warning&&!confirm(warning+'. Registrar mesmo assim?'))return
+ change(original?'Lançamento atualizado':'Lançamento registrado',()=>{if(original)removePart(state.rows.find(x=>x.id===r.id),i,scope);state.rows.push(item);i=k;if(page===1){query='';kind=0;count=50}})
  })
  function adjust(){
  const tr=$('type').value==='2',expense=$('type').value==='0'
