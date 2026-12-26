@@ -89,7 +89,7 @@ function settings(){
  return panel('Preferências',actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
  panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
  panel('Fechamento e histórico','<p>'+(state.closed!=null?'Fechado até '+label(state.closed):'Todos os meses abertos')+'</p>'+actions(btn('Fechar até este mês','finish'),state.closed!=null?btn('Reabrir períodos','reopen'):'',undo?btn('Desfazer última ação','undo'):'')+state.history.slice(0,12).map(x=>line(x.msg,x.time)).join(''))+
- panel('Novidades · '+$('ver').textContent,'<p>Conferência de saldo, alertas de duplicidade por conta e pesquisa por valor nas faturas. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
+ panel('Novidades · '+$('ver').textContent,'<p>Lançamento simplificado com seleção direta da operação e do pagamento. Confira o vencimento e a primeira parcela antes de salvar. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
 }
 function capture(voice){
  popup(voice?'Registrar por voz':'Ler comprovante','<p>Revise os dados antes de salvar. Você também pode colar o texto do banco.</p>'+(voice?'<small>O reconhecimento de voz pode enviar áudio ao serviço do navegador.</small>'+actions(btn('Iniciar microfone','listen')):field('photo','Imagem para leitura local','file','','accept="image/*"'))+'<label>Texto<textarea required id="phrase" name="phrase" placeholder="Gastei 85 reais no mercado ontem"></textarea></label><p id="feedback"></p>',f=>{
@@ -177,7 +177,7 @@ function handle(a,n){
  case 'more':count+=50;$('list').innerHTML=listing();break
  case 'details':details(n);break
  case 'paid':change('Confirmação atualizada',()=>{let r=state.rows.find(x=>x.id===n);if(r.paid[i])delete r.paid[i];else r.paid[i]=now()});break
- case 'income':entry(null,'all',{value:undefined,cat:'Renda'});$('type').value=1;$('type').onchange();break
+ case 'income':entry(null,'all',{income:true,cat:'Renda'});break
  case 'transfer':if(state.accounts.length<2)return toast('Adicione uma segunda conta.');entry(null,'all',{to:1});break
  case 'ask':popup('Assistente local','<p>Consultas por categoria, variação de gastos, parcelas, metas e assinaturas. Para compras, use o simulador.</p>'+field('question','Sua pergunta')+'<p aria-live="polite" id="response"></p>'+btn('Simular compra','sim'),f=>$('response').textContent=insight(f.question),'Consultar');break
  case 'calendar':popup('Agenda · '+label(i),movements(active(i).sort((a,b)=>a.due.localeCompare(b.due))));break
@@ -226,7 +226,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.1.1 beta'
+$('ver').textContent='1.2 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[

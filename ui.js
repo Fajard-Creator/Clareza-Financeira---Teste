@@ -71,7 +71,7 @@ function entry(original,scope='all',preset={}){
  const value=split?(one||r.recurring?portion(occ):total(Array.from({length:r.parts-occ.index},(_,j)=>j+occ.index),j=>portion(r,j))):r.value
  const cats=[...new Set(['Alimentação','Transporte','Moradia','Lazer','Saúde','Renda','Outros',...state.rows.map(x=>x.cat)])]
  popup(original?'Editar lançamento':'Novo lançamento',
- select('type','Operação',['Despesa','Receita','Transferência'],r.to!=null?2:r.value>0?1:0)+field('desc','Descrição','text',r.desc)+amount('value','Valor total (R$)',Math.abs(value)||'',.01)+field('date','Data da compra ou movimentação','date',date)+select('account','Conta',names('accounts'),r.account)+select('to','Destino',names('accounts'),r.to)+select('card','Cartão',['Sem cartão',...names('cards')],split?0:(r.card??-1)+1)+field('cat','Categoria','text',r.cat||'','list="cats"')+'<datalist id="cats">'+cats.map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist>'+select('done','Primeiro lançamento',['Pendente','Confirmado'],(split?occ.done:r.paid?.[ordinal(r.date||date)])?1:0)+'<details id="extra" '+(original?'open':'')+'><summary>Parcelas, repetição e responsável</summary>'+grid(field('parts','Parcelas','number',one?1:r.parts?(split?r.parts-occ.index:r.parts):1,'min="1" max="48" required'),select('repeat','Frequência',['Única','Mensal'],!one&&r.recurring?1:0))+field('person','Pessoa responsável (opcional)','text',r.person,'list="people"')+'<datalist id="people">'+names('people').map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist></details><small>Em uma série, confira as confirmações após trocar datas. Ao editar uma parcela, use a data do vencimento.</small>',f=>{
+ select('type','Operação',(state.accounts.length>1?['Despesa','Receita','Transferência']:['Despesa','Receita']),r.to!=null?2:r.value>0||r.income?1:0)+field('desc','Descrição','text',r.desc)+amount('value','Valor total (R$)',Math.abs(value)||'',.01)+field('date','Data da compra ou movimentação','date',date)+select('account','Conta',names('accounts'),r.account)+select('to','Destino',names('accounts'),r.to)+select('card','Cartão',['Sem cartão',...names('cards')],split?0:(r.card??-1)+1)+field('cat','Categoria','text',r.cat||'','list="cats"')+'<datalist id="cats">'+cats.map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist>'+select('done','Primeiro lançamento',['Pendente','Confirmado'],(split?occ.done:r.paid?.[ordinal(r.date||date)])?1:0)+'<details id="extra" '+(original?'open':'')+'><summary>Parcelas, repetição e responsável</summary>'+grid(field('parts','Parcelas','number',one?1:r.parts?(split?r.parts-occ.index:r.parts):1,'min="1" max="48" required'),select('repeat','Frequência',['Única','Mensal'],!one&&r.recurring?1:0))+field('person','Pessoa responsável (opcional)','text',r.person,'list="people"')+'<datalist id="people">'+names('people').map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist></details><small id="hint"></small>',f=>{
  const tr=f.type==='2',inc=f.type==='1',card=split?r.card:+f.card-1
  const parts=inc||tr||one||+f.repeat?1:+f.parts
  if(+f.done&&f.date>now()&&!confirm('A data é futura. Confirmar agora e alterar o saldo de hoje?'))return
@@ -92,14 +92,59 @@ function entry(original,scope='all',preset={}){
  if(warning&&!confirm(warning+'. Registrar mesmo assim?'))return
  change(original?'Lançamento atualizado':'Lançamento registrado',()=>{if(original)removePart(state.rows.find(x=>x.id===r.id),i,scope);state.rows.push(item);i=k;if(page===1){query='';kind=0;count=50}})
  })
- function adjust(){
- const tr=$('type').value==='2',expense=$('type').value==='0'
- $('to').parentElement.hidden=!tr;$('card').parentElement.hidden=!expense||split
- $('parts').disabled=!expense||one||+$('repeat').value===1
- $('repeat').disabled=one||tr
+ const form=$('form')
+ const type=$('type'),status=$('done')
+ function switcher(input,title){
+ const bar=document.createElement('div')
+ bar.className='choice'
+ bar.setAttribute('role','group')
+ bar.setAttribute('aria-label',title)
+ input.parentElement.hidden=true
+ input.parentElement.after(bar)
+ const buttons=Array.from(input.options,(o,j)=>{
+ const b=document.createElement('button')
+ b.type='button';b.textContent=o.text
+ b.onclick=()=>{input.value=j;input.dispatchEvent(new Event('change'))}
+ bar.append(b);return b
+ })
+ return labels=>buttons.forEach((b,j)=>{
+ b.setAttribute('aria-pressed',String(+input.value===j))
+ if(labels)b.textContent=labels[j]
+ })
  }
- $('type').onchange=$('repeat').onchange=adjust;adjust()
+ const modes=switcher(type,'Operação'),states=switcher(status,'Situação')
+ function adjust(){
+ const tr=type.value==='2',expense=type.value==='0'
+ const card=expense&&!split&&+$('card').value>0
+ $('account').parentElement.hidden=state.accounts.length===1
+ $('to').parentElement.hidden=!tr
+ $('cat').parentElement.hidden=tr
+ $('card').parentElement.hidden=!expense||split||!state.cards.length
+ $('parts').disabled=!expense||one||+$('repeat').value===1
+ $('parts').parentElement.hidden=!expense||one
+ $('repeat').disabled=one||tr
+ $('repeat').parentElement.hidden=one||tr
+ $('extra').querySelector('summary').textContent=one||tr?'Responsável':expense?'Parcelas, repetição e responsável':'Repetição e responsável'
+ if(tr){
+ for(const option of $('to').options)option.disabled=option.value===$('account').value
+ if($('to').value===$('account').value)$('to').value=$('account').value==='0'?1:0
+ }
+ const installments=expense&&!$('parts').disabled&&+$('parts').value>1
+ const multiple=installments||(!tr&&!one&&+$('repeat').value===1)
+ const info=[]
+ if(card&&$('date').value)info.push('Vencimento: '+invoice($('date').value,state.cards[$('card').value-1]).split('-').reverse().join('/'))
+ if(installments&&+$('value').value>0&&+$('parts').value<=48)info.push('Primeira parcela: '+money(portion({value:+$('value').value,parts:+$('parts').value})))
+ if(multiple)info.push('A situação escolhida vale para a primeira ocorrência.')
+ if(original&&split)info.push('Use a data do vencimento.')
+ $('hint').textContent=info.join(' · ')
+ modes();states(['Pendente',tr?'Transferido':expense?'Pago':'Recebido'])
+ form.querySelector('button.primary').textContent=original?'Salvar alterações':tr?'Registrar transferência':expense?'Salvar despesa':'Salvar receita'
+ }
+ type.onchange=()=>{if(!original&&['','Renda','Outros'].includes($('cat').value))$('cat').value=type.value==='1'?'Renda':guess($('desc').value);adjust()}
+ for(const k of ['repeat','account','date','done'])$(k).onchange=adjust
+ for(const k of ['value','parts'])$(k).oninput=adjust
  $('parts').oninvalid=()=>{$('extra').open=true}
- $('card').onchange=()=>{if(+$('card').value)$('extra').open=true}
- $('desc').onchange=()=>{if(!$('cat').value)$('cat').value=$('type').value==='1'?'Renda':guess($('desc').value)}
+ $('card').onchange=()=>{if(+$('card').value)$('extra').open=true;adjust()}
+ $('desc').onchange=()=>{if(!$('cat').value||$('cat').value==='Outros')$('cat').value=type.value==='1'?'Renda':guess($('desc').value)}
+ adjust()
 }
