@@ -1,0 +1,93 @@
+const modal=document.querySelector('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const titles=['Início','Extrato','Planejar','Carteira','Ajustes']
+let i=current(),page=0,hidden=false,pending=[],timer,query='',kind='',count=50,theme='auto',range=6
+try{theme=localStorage.getItem('clarezaDark')||'auto'}catch{}
+const icon=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="'+d+'"/></svg>'
+const icons=['M3 10L12 3L21 10V21H15V14H9V21H3Z','M3 7H21L17 3M21 17H3L7 21','M4 20V12M12 20V4M20 20V8','M20 8V5H4V20H21V8H4M21 12H15V16H21','M3 6H8M12 6H21M3 18H13M17 18H21M8 4H12V8H8ZM13 16H17V20H13Z']
+const btn=(title,action,n='',cl='')=>'<button type="button" class="'+cl+'" data-act="'+action+'" data-n="'+esc(n)+'">'+title+'</button>'
+const actions=(...b)=>'<div class="actions">'+b.join('')+'</div>'
+const panel=(title,s,cl='')=>'<section class="'+cl+'">'+(title?'<h2>'+title+'</h2>':'')+s+'</section>'
+const line=(name,note,val='',extra='')=>'<div class="row"><div><b>'+esc(name)+'</b><small>'+esc(note)+'</small></div><b>'+esc(val)+'</b>'+extra+'</div>'
+const field=(k,l,type='text',v='',attrs='required')=>'<label>'+l+'<input id="'+k+'" name="'+k+'" type="'+type+'" value="'+esc(v)+'" '+attrs+'></label>'
+const amount=(k,l,v='',min=0)=>field(k,l,'number',v,'required step=".01" min="'+min+'" max="1000000000" inputmode="decimal"')
+const select=(k,l,items,v=0)=>'<label>'+l+'<select name="'+k+'" id="'+k+'">'+items.map((t,j)=>'<option value="'+j+'" '+(+v===j?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>'
+const grid=(...x)=>'<div class="grid">'+x.join('')+'</div>'
+const metric=(k,v)=>'<div><small>'+k+'</small><b>'+esc(money(v))+'</b></div>'
+const names=k=>state[k].map(x=>x.name)
+function toast(s){clearTimeout(timer);$('toast').textContent=s;timer=setTimeout(()=>$('toast').textContent='',3500)}
+function popup(title,html,save,ok='Salvar'){
+ modal.close();modal.oncancel=null
+ $('form').innerHTML='<h2>'+title+'</h2>'+html+actions(btn('Fechar','close'),save?'<button class="primary">'+ok+'</button>':'')
+ $('form').onsubmit=e=>{e.preventDefault();if(save)save(Object.fromEntries(new FormData(e.target)))}
+ modal.showModal();modal.scrollTop=0
+}
+const media=matchMedia('(prefers-color-scheme: dark)')
+function paint(){
+ const dark=theme==='1'||theme==='auto'&&media.matches
+ document.documentElement.classList.toggle('dark',dark)
+ $('theme').innerHTML=icon(dark?'M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12':'M21 14A9 9 0 1 1 10 3A8 8 0 0 0 21 14Z')
+ try{localStorage.setItem('clarezaDark',theme)}catch{}
+}
+media.onchange=paint
+$('theme').onclick=()=>{theme=document.documentElement.classList.contains('dark')?'0':'1';paint()}
+$('hide').onclick=()=>{hidden=!hidden;modal.close();$('form').replaceChildren();$('toast').textContent='';draw()}
+$('add').onclick=()=>entry()
+$('next').onclick=()=>{i++;draw()};$('prev').onclick=()=>{i--;draw()}
+$('month').onchange=e=>{if(e.target.value)i=ordinal(e.target.value);draw()}
+function go(n){page=n;count=50;draw();scrollTo(0,0)}
+function draw(){
+ paint();$('month').value=period(i);$('add').disabled=hidden
+ document.querySelector('h1').textContent=titles[page]
+ document.querySelector('nav').innerHTML=titles.map((t,j)=>btn(icon(icons[j])+t,'page',j,j===page?'selected':'')).join('')
+ $('hide').innerHTML=icon('M2 12Q12 -3 22 12Q12 27 2 12M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12'+(hidden?'M3 3L21 21':''))
+ $('hide').ariaLabel=hidden?'Mostrar valores':'Ocultar valores'
+ $('view').innerHTML=hidden?panel('Valores ocultos','Seus dados estão fora da tela.'+actions(btn('Mostrar valores','reveal')),'wide'):[home,ledger,plan,wallet,settings][page]()
+ if(!hidden&&page===1){$('search').oninput=e=>{query=e.target.value;count=50;$('list').innerHTML=listing()};$('kind').onchange=e=>{kind=+e.target.value;count=50;$('list').innerHTML=listing()}}
+}
+function movements(rows){
+ return rows.map(r=>line(r.desc,(r.done?'Confirmado':'Pendente')+' · '+r.due.split('-').reverse().join('/')+' · '+r.cat+' · '+names('accounts')[r.account]+(r.parts>1?' · '+(r.index+1)+'/'+r.parts:r.recurring?' · Mensal':''),money(portion(r)),btn('Detalhes','details',r.id))).join('')||'<p>Nenhuma movimentação.</p>'
+}
+function listing(){
+ const rows=active(i).filter(r=>normalize([r.desc,r.cat,r.person].join(' ')).includes(normalize(query))&&[true,!r.done,r.done,r.value>0,r.value<0,r.recurring,r.parts>1][kind||0]).sort((a,b)=>b.due.localeCompare(a.due))
+ return movements(rows.slice(0,count))+(rows.length>count?btn('Mostrar mais','more'):'')
+}
+function ledger(){
+ return panel('Movimentações',actions(btn('Importar','import'),btn('Por voz','voice'),btn('Comprovante','receipt'),btn('Exportar CSV','csv'))+grid(field('search','Buscar','search',query,''),select('kind','Filtrar',['Todos','Pendentes','Confirmados','Entradas','Saídas','Mensais','Parcelas'],kind))+'<div id="list">'+listing()+'</div>','wide')
+}
+function details(id){
+ const r=active(i).find(r=>r.id===id)
+ if(!r)return
+ popup(esc(r.desc),line(r.cat,r.due,money(portion(r)))+'<p>'+esc([names('accounts')[r.account],r.to!=null?'→ '+names('accounts')[r.to]:'',names('cards')[r.card],r.person,r.purchase?'Compra em '+r.purchase:''].filter(Boolean).join(' · '))+'</p>'+actions(btn(r.done?'Marcar pendente':r.value>0?'Recebi':'Paguei','paid',id))+[...((r.recurring||r.parts>1)?['one','next','all']:['all'])].map((k,j)=>'<small>'+(['Somente este','Este e os próximos','Série inteira'][j])+'</small>'+actions(btn('Editar','edit'+k,id),btn('Excluir','delete'+k,id,'negative'))).join(''))
+}
+function entry(original,scope='all',preset={}){
+ const r=original||preset,one=scope==='one',split=scope!=='all',occ=original&&active(i).find(x=>x.id===r.id)
+ const date=split?occ.due:r.purchase||r.date||(i===current()?now():period(i)+'-01')
+ const value=split?(one||r.recurring?portion(occ):total(Array.from({length:r.parts-occ.index},(_,j)=>j+occ.index),j=>portion(r,j))):r.value
+ const cats=[...new Set(['Alimentação','Transporte','Moradia','Lazer','Saúde','Renda','Outros',...state.rows.map(x=>x.cat)])]
+ popup(original?'Editar lançamento':'Novo lançamento',
+ select('type','Operação',['Despesa','Receita','Transferência'],r.to!=null?2:r.value>0?1:0)+field('desc','Descrição','text',r.desc)+amount('value','Valor total (R$)',Math.abs(value)||'',.01)+field('date','Data da compra ou movimentação','date',date)+select('account','Conta',names('accounts'),r.account)+select('to','Destino',names('accounts'),r.to)+select('card','Cartão',['Sem cartão',...names('cards')],split?0:(r.card??-1)+1)+field('cat','Categoria','text',r.cat||'','list="cats"')+'<datalist id="cats">'+cats.map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist>'+grid(field('parts','Parcelas','number',one?1:r.parts?(split?r.parts-occ.index:r.parts):1,'min="1" max="48" required'),select('repeat','Frequência',['Única','Mensal'],!one&&r.recurring?1:0))+select('done','Primeiro lançamento',['Pendente','Confirmado'],(split?occ.done:r.paid?.[ordinal(r.date||date)])?1:0)+field('person','Pessoa responsável (opcional)','text',r.person,'list="people"')+'<datalist id="people">'+names('people').map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist><small>Em uma série, confira as confirmações após trocar datas. Ao editar uma parcela, use a data do vencimento.</small>',f=>{
+ const tr=f.type==='2',inc=f.type==='1',card=split?r.card:+f.card-1
+ const parts=inc||tr||one||+f.repeat?1:+f.parts
+ if(!f.desc.trim()||tr&&+f.to===+f.account||Math.round(+f.value*100)<parts)return alert('Confira descrição, contas e valor por parcela.')
+ const due=card>=0&&!tr&&!inc&&!split?invoice(f.date,state.cards[card]):f.date
+ const k=ordinal(due)
+ const item={id:original&&!split?r.id:id(),date:due,value:cents(+f.value*(inc?1:-1)),desc:f.desc.trim(),cat:tr?'Transferência':f.cat.trim()||(inc?'Renda':guess(f.desc)),person:f.person,account:+f.account,parts,recurring:!tr&&!one&&!!+f.repeat,paid:{},skip:[]}
+ if(tr)item.to=+f.to
+ else if(card>=0&&!inc){item.card=card;item.purchase=split?r.purchase:f.date}
+ if(original&&!one){
+ item.end=r.end;item.skip=r.skip.filter(x=>x>=k)
+ for(const [m,d] of Object.entries(r.paid))if(+m>=k&&(item.recurring||+m<k+parts))item.paid[m]=d
+ }
+ if(+f.done)item.paid[k]=item.paid[k]||now();else delete item.paid[k]
+ if(!original&&state.rows.some(x=>fingerprint(x)===fingerprint(item))&&!confirm('Possível duplicata. Adicionar mesmo assim?'))return
+ change(original?'Lançamento atualizado':'Lançamento registrado',()=>{if(original)removePart(state.rows.find(x=>x.id===r.id),i,scope);state.rows.push(item);i=k})
+ })
+ function adjust(){
+ const tr=$('type').value==='2',expense=$('type').value==='0'
+ $('to').parentElement.hidden=!tr;$('card').parentElement.hidden=!expense||split
+ $('parts').disabled=!expense||one||+$('repeat').value===1
+ $('repeat').disabled=one||tr
+ }
+ $('type').onchange=$('repeat').onchange=adjust;adjust()
+ $('desc').onchange=()=>{if(!$('cat').value)$('cat').value=$('type').value==='1'?'Renda':guess($('desc').value)}
+}
