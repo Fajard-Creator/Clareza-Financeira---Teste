@@ -37,3 +37,28 @@ nav{position:fixed;bottom:0;left:0;right:0;background:var(--paper);border-top:1p
 #diff{font-size:18px;font-weight:600}
 #warning{overflow-wrap:anywhere}
 @media(max-width:470px){#view .row>div:first-child{flex-basis:44%}.row b{overflow-wrap:anywhere}dialog .row>div:first-child{flex-basis:100%}}
+.hero{background:radial-gradient(ellipse at 100% 0,#18695f,transparent 68%),#092e31;position:relative}
+.heroTop,.heroStats{display:flex;gap:16px;align-items:center;justify-content:space-between}
+.heroTop{flex-wrap:wrap}.hero .big{margin-bottom:0;letter-spacing:-.035em}
+.daily{padding:12px 18px;background:#ffffff0e;border:1px solid #ffffff24;border-radius:16px}
+.daily strong{display:block;color:#84f4d5;font-size:24px}
+.heroStats{margin-top:20px;border-top:1px solid #ffffff25;padding-top:16px}
+.heroStats>.grid{width:100%}.heroStats b{font-size:19px}
+.heroStats .grid>div+div{border-left:1px solid #ffffff25;padding-left:16px}
+summary{cursor:pointer;font-weight:600;min-height:44px;padding:11px 0;color:var(--brand)}
+.hero summary{color:#b4e6dc;font-weight:500;font-size:13px}.hero details{margin-top:6px;margin-bottom:-10px}
+.hero details p{font-size:14px}
+.shortcuts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.shortcuts button{padding:15px 4px;border-radius:16px}
+.shortcuts svg{color:var(--brand)}
+.welcome{background:var(--tint)}.welcome h2{margin-bottom:4px}.welcome p{margin-top:0}
+#form>.actions:last-child{position:sticky;bottom:-3px;background:var(--paper);padding:12px 0 2px;border-top:1px solid var(--line);margin-bottom:0}
+#form label{font-size:14px}#extra{border-top:1px solid var(--line)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:720px){
+.shortcuts{gap:6px}.shortcuts button{flex-direction:column;font-size:12px;gap:5px;padding:10px 0}
+.heroTop{gap:10px}.daily{width:100%;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 10px}
+.daily strong{font-size:19px}.heroStats{margin-top:12px;padding-top:11px}
+.heroStats b{font-size:16px}.hero details{margin-top:0}
+#tools{margin-bottom:12px}.hero .big{font-size:32px}
+}

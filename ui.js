@@ -38,7 +38,9 @@ function go(n){page=n;count=50;draw();scrollTo(0,0)}
 function draw(){
  paint();$('month').value=period(i);$('add').disabled=hidden
  document.querySelector('h1').textContent=titles[page]
+ document.querySelector('nav').setAttribute('aria-label','Navegação principal')
  document.querySelector('nav').innerHTML=titles.map((t,j)=>btn(icon(icons[j])+t,'page',j,j===page?'selected':'')).join('')
+ document.querySelectorAll('nav button')[page].setAttribute('aria-current','page')
  $('hide').innerHTML=icon('M2 12Q12 -3 22 12Q12 27 2 12M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12'+(hidden?'M3 3L21 21':''))
  $('hide').ariaLabel=hidden?'Mostrar valores':'Ocultar valores'
  $('view').innerHTML=hidden?panel('Valores ocultos','Seus dados estão fora da tela.'+actions(btn('Mostrar valores','reveal')),'wide'):[home,ledger,plan,wallet,settings][page]()
@@ -52,10 +54,11 @@ function matches(r,q){
 }
 function listing(){
  const rows=active(i).filter(r=>matches(r,query)&&[true,!r.done,r.done,r.value>0,r.value<0&&r.to==null,r.recurring,r.parts>1,r.to!=null,r.card!=null][kind||0]).sort((a,b)=>b.due.localeCompare(a.due))
+ if(!rows.length&&(query||kind))return '<p>Nada encontrado em '+label(i)+'.</p>'+btn('Limpar filtros','clearFilters')
  return '<p>'+rows.length+' movimentações · líquido sem transferências '+money(total(rows.filter(r=>r.to==null),r=>portion(r)))+'</p>'+movements(rows.slice(0,count))+(rows.length>count?btn('Mostrar mais','more'):'')
 }
 function ledger(){
- return panel('Movimentações',actions(btn('Importar','import'),btn('Por voz','voice'),btn('Comprovante','receipt'),btn('Exportar CSV','csv'))+grid(field('search','Buscar','search',query,''),select('kind','Filtrar',['Todos','Pendentes','Confirmados','Entradas','Saídas','Mensais','Parcelas','Transferências','Cartões'],kind))+'<div id="list">'+listing()+'</div>','wide')
+ return panel('Movimentações',actions(btn('Importar','import'),btn('Por voz','voice'),btn('Comprovante','receipt'),btn('Exportar CSV','csv'))+grid(field('search','Buscar','search',query,'placeholder="Nome, conta ou valor"'),select('kind','Filtrar',['Todos','Pendentes','Confirmados','Entradas','Saídas','Mensais','Parcelas','Transferências','Cartões'],kind))+'<div id="list">'+listing()+'</div>','wide')
 }
 function details(id){
  const r=active(i).find(r=>r.id===id)
@@ -68,7 +71,7 @@ function entry(original,scope='all',preset={}){
  const value=split?(one||r.recurring?portion(occ):total(Array.from({length:r.parts-occ.index},(_,j)=>j+occ.index),j=>portion(r,j))):r.value
  const cats=[...new Set(['Alimentação','Transporte','Moradia','Lazer','Saúde','Renda','Outros',...state.rows.map(x=>x.cat)])]
  popup(original?'Editar lançamento':'Novo lançamento',
- select('type','Operação',['Despesa','Receita','Transferência'],r.to!=null?2:r.value>0?1:0)+field('desc','Descrição','text',r.desc)+amount('value','Valor total (R$)',Math.abs(value)||'',.01)+field('date','Data da compra ou movimentação','date',date)+select('account','Conta',names('accounts'),r.account)+select('to','Destino',names('accounts'),r.to)+select('card','Cartão',['Sem cartão',...names('cards')],split?0:(r.card??-1)+1)+field('cat','Categoria','text',r.cat||'','list="cats"')+'<datalist id="cats">'+cats.map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist>'+grid(field('parts','Parcelas','number',one?1:r.parts?(split?r.parts-occ.index:r.parts):1,'min="1" max="48" required'),select('repeat','Frequência',['Única','Mensal'],!one&&r.recurring?1:0))+select('done','Primeiro lançamento',['Pendente','Confirmado'],(split?occ.done:r.paid?.[ordinal(r.date||date)])?1:0)+field('person','Pessoa responsável (opcional)','text',r.person,'list="people"')+'<datalist id="people">'+names('people').map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist><small>Em uma série, confira as confirmações após trocar datas. Ao editar uma parcela, use a data do vencimento.</small>',f=>{
+ select('type','Operação',['Despesa','Receita','Transferência'],r.to!=null?2:r.value>0?1:0)+field('desc','Descrição','text',r.desc)+amount('value','Valor total (R$)',Math.abs(value)||'',.01)+field('date','Data da compra ou movimentação','date',date)+select('account','Conta',names('accounts'),r.account)+select('to','Destino',names('accounts'),r.to)+select('card','Cartão',['Sem cartão',...names('cards')],split?0:(r.card??-1)+1)+field('cat','Categoria','text',r.cat||'','list="cats"')+'<datalist id="cats">'+cats.map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist>'+select('done','Primeiro lançamento',['Pendente','Confirmado'],(split?occ.done:r.paid?.[ordinal(r.date||date)])?1:0)+'<details id="extra" '+(original?'open':'')+'><summary>Parcelas, repetição e responsável</summary>'+grid(field('parts','Parcelas','number',one?1:r.parts?(split?r.parts-occ.index:r.parts):1,'min="1" max="48" required'),select('repeat','Frequência',['Única','Mensal'],!one&&r.recurring?1:0))+field('person','Pessoa responsável (opcional)','text',r.person,'list="people"')+'<datalist id="people">'+names('people').map(x=>'<option>'+esc(x)+'</option>').join('')+'</datalist></details><small>Em uma série, confira as confirmações após trocar datas. Ao editar uma parcela, use a data do vencimento.</small>',f=>{
  const tr=f.type==='2',inc=f.type==='1',card=split?r.card:+f.card-1
  const parts=inc||tr||one||+f.repeat?1:+f.parts
  if(+f.done&&f.date>now()&&!confirm('A data é futura. Confirmar agora e alterar o saldo de hoje?'))return
@@ -96,5 +99,7 @@ function entry(original,scope='all',preset={}){
  $('repeat').disabled=one||tr
  }
  $('type').onchange=$('repeat').onchange=adjust;adjust()
+ $('parts').oninvalid=()=>{$('extra').open=true}
+ $('card').onchange=()=>{if(+$('card').value)$('extra').open=true}
  $('desc').onchange=()=>{if(!$('cat').value)$('cat').value=$('type').value==='1'?'Renda':guess($('desc').value)}
 }
