@@ -7,19 +7,29 @@ function home(){
  for(let k=ordinal(r.date);k<Math.min(current(),r.end??Infinity,r.recurring?Infinity:ordinal(r.date)+r.parts);k++)if(!r.paid[k]&&!r.skip.includes(k))v-=portion(r,r.recurring?0:k-ordinal(r.date))
  return v
  })
- const head=panel('', '<small>Saldo confirmado hoje · todas as contas</small><div class="big">'+money(cash)+'</div>'+grid(metric('Margem de '+label(i),s.free),metric('A pagar no mês',due))+(i===current()?'<p>'+ (prior?'Atrasados anteriores: '+money(prior)+' · ':'')+'Referência diária: '+money(Math.floor(Math.max(0,cash-prior-due-b.reserve)*100/days)/100)+'</p><small>Saldo menos pendências e reserva, dividido pelos dias restantes. Confira se cadastrou todas as contas.</small>':'')+actions(btn('+ Receita','income'),btn('Importar','import'),btn('Por voz','voice'),btn('Simular','sim')),'hero')
+ const daily=Math.floor(Math.max(0,cash-prior-due-b.reserve)*100/days)/100
+ const empty=!state.rows.length&&!state.accounts.some(a=>a.value)
+ const heroCurrent=i===current()
+ const heroValue=heroCurrent?cash:s.free
+ const intro=heroCurrent?'Saldo confirmado hoje':'Margem prevista · '+label(i)
+ const head=panel('','<div class="heroTop"><div><small>'+intro+'</small><div class="big">'+money(heroValue)+'</div></div>'+(heroCurrent?'<div class="daily"><small>Por dia até o fim do mês</small><strong>'+money(daily)+'</strong></div>':btn('Voltar a hoje','period',current()))+'</div>'+
+ '<div class="heroStats">'+grid(metric(heroCurrent?'Margem do mês':'Receitas do mês',heroCurrent?s.free:s.inc),metric('A pagar no mês',due))+'</div>'+
+ (heroCurrent&&prior?'<p>Em atraso antes deste mês · '+money(prior)+'</p>':'')+
+ '<details><summary>Como calculamos?</summary><p>A margem considera todas as receitas e despesas previstas ou confirmadas, menos a reserva do mês. Transferências entre contas não alteram o total.</p>'+(heroCurrent?'<p>O saldo inclui os saldos iniciais e os valores confirmados. Para a referência diária, descontamos '+money(prior)+' em atrasos, '+money(due)+' em contas do mês e '+money(b.reserve)+' de reserva. Dividimos o restante por '+days+' dias. Confira os lançamentos antes de decidir.</p>':'')+'</details>','hero')
+ const shortcuts='<div class="shortcuts wide">'+btn(icon('M12 3V16M6 10L12 16L18 10M4 17V21H20V17')+'Importar','import')+btn(icon('M9 5A3 3 0 0 1 15 5V11A3 3 0 0 1 9 11ZM5 11A7 7 0 0 0 19 11M12 18V22')+'Por voz','voice')+btn(icon('M3 3H21V21H3ZM3 9H21M9 9V21M15 9V21M3 15H21')+'Simular','sim')+btn(icon('M3 4H21V17H10L4 21V17H3ZM8 10H16')+'Perguntar','ask')+'</div>'
+ const start=empty?panel('Por onde começar?', '<p>Informe o saldo que já tinha antes do primeiro lançamento. Depois, registre uma receita ou uma despesa.</p>'+actions(btn('Definir saldo inicial','account',0,'primary'),btn('Adicionar receita','income')),'wide welcome'):''
  const cats=new Map()
  for(const r of rows)if(r.value<0&&r.to==null)cats.set(r.cat,(cats.get(r.cat)||0)-portion(r))
  const data=Array.from({length:range},(_,j)=>sums(i+j-range+1)),max=Math.max(1,...data.map(x=>Math.max(x.inc,x.out)))
- const alerts=pending.filter(r=>r.due<=iso(new Date(Date.now()+3*86400000)))
+ const late=pending.filter(r=>r.due<now()),soon=pending.filter(r=>r.due>=now()&&r.due<=iso(new Date(Date.now()+3*86400000)))
  const cards={
  'Resumo':grid(metric('Receitas previstas e recebidas',s.inc),metric('Despesas previstas e pagas',s.out),metric('Reserva',b.reserve),metric('Receitas pendentes',total(rows.filter(x=>x.value>0&&!x.done),r=>portion(r))))+(b.limit?'<p>Teto de gastos · '+money(b.limit)+'</p><progress max="'+b.limit+'" value="'+s.out+'"></progress>':'')+actions(btn('Definir orçamento','budget')),
- 'Em foco':(!rows.length?'<p>Comece registrando seu saldo inicial ou importe um extrato.</p>':'')+(alerts.length?'<p class="negative">'+alerts.length+' pendência(s) até os próximos 3 dias neste mês.</p>':'')+(s.free<0?'<p>Faltam '+money(-s.free)+' na projeção mensal.</p>':'')+(b.limit&&s.out>b.limit?'<p>Teto excedido em '+money(s.out-b.limit)+'</p>':'')+'<p>'+esc(insight('resumo'))+'</p>'+actions(btn('Perguntar ao Clareza','ask'),btn('Posso comprar?','sim')),
+ 'Em foco':(late.length?'<p class="negative">Em atraso neste período · '+late.length+' · '+money(-total(late,r=>portion(r)))+'</p>':'')+(soon.length?'<p>Hoje e nos próximos 3 dias · '+soon.length+' · '+money(-total(soon,r=>portion(r)))+'</p>':'')+(s.free<0?'<p>Faltam '+money(-s.free)+' na projeção mensal.</p>':'')+(b.limit&&s.out>b.limit?'<p>Teto excedido em '+money(s.out-b.limit)+'</p>':'')+'<p>'+esc(insight('resumo'))+'</p>'+((late.length||soon.length)?btn('Ver vencimentos','calendar'):''),
  'Agenda':movements(pending.slice(0,4))+actions(btn('Calendário completo','calendar')),
  'Categorias':[...cats].sort((a,b)=>b[1]-a[1]).map(([c,n])=>line(c,'',money(n))+'<progress max="'+s.out+'" value="'+n+'"></progress>').join('')||'<p>Suas despesas aparecerão aqui.</p>',
- 'Fluxo mensal':'<small>Receitas em verde · Despesas em coral</small><div class="chart">'+data.map((x,j)=>btn('<span class="bars"><i style="height:'+x.inc/max*100+'%"></i><i style="height:'+x.out/max*100+'%"></i></span>'+label(i+j-range+1).split('.')[0],'period',i+j-range+1)).join('')+'</div>'+actions(btn(range===6?'Ver trimestre':'Ver semestre','range')),
+ 'Fluxo mensal':'<small>Receitas em verde · Despesas em coral</small><div class="chart">'+data.map((x,j)=>btn('<span class="sr">Receitas '+money(x.inc)+', despesas '+money(x.out)+'</span><span class="bars"><i style="height:'+x.inc/max*100+'%"></i><i style="height:'+x.out/max*100+'%"></i></span>'+label(i+j-range+1).split('.')[0],'period',i+j-range+1)).join('')+'</div>'+actions(btn(range===6?'Ver trimestre':'Ver semestre','range')),
  'Recentes':movements(rows.sort((a,b)=>b.due.localeCompare(a.due)).slice(0,3))+actions(btn('Abrir extrato','page',1))}
- return head+state.order.map(t=>panel(esc(t),cards[t])).join('')
+ return head+shortcuts+start+state.order.filter(t=>!empty||['Resumo','Fluxo mensal'].includes(t)).map(t=>panel(esc(t),cards[t])).join('')
 }
 function insight(q){
  q=normalize(q)
@@ -163,6 +173,7 @@ function handle(a,n){
  case 'reveal':hidden=false;draw();break
  case 'range':range=range===6?3:6;draw();break
  case 'period':i=j;draw();break
+ case 'clearFilters':kind=0;query='';count=50;draw();break
  case 'more':count+=50;$('list').innerHTML=listing();break
  case 'details':details(n);break
  case 'paid':change('Confirmação atualizada',()=>{let r=state.rows.find(x=>x.id===n);if(r.paid[i])delete r.paid[i];else r.paid[i]=now()});break
@@ -215,7 +226,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.1 beta'
+$('ver').textContent='1.1.1 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[
