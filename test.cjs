@@ -34,6 +34,8 @@ async function test(){
  const added={...asset,lots:[lot,{date:'2026-01-03',cost:100,qty:.0002}]}
  assert.equal(invValue(added,testState,'2026-01-05').value,600)
  assert.equal(invValue(added,testState,'2026-01-05').gain,100)
+ assert.equal(invQuantity(invValue(added,testState,'2026-01-05').qty),'0,0012')
+ assert.equal(invQuantity(1e-18),'0,000000000000000001')
  assert.equal(invValue({...asset,quote:null},testState).value,null)
  assert.equal(invValue({...asset,lots:[{...lot,date:'2026-01-06'}]},testState).value,null)
  const cdb={...asset,id:'cdb',type:2,rate:110,lots:[{...lot,qty:0}],quote:null}

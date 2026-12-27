@@ -56,6 +56,7 @@ function invValue(a,s,day=now()){
  const cdi=parts.some(x=>x==null)?null:cents(parts.reduce((n,x)=>n+x,0)-cost)
  return {cost,qty,value:value==null?null:cents(value),gain,date,source,cdi,percent:gain==null?null:gain/cost*100}
 }
+const invQuantity=n=>n.toLocaleString('pt-BR',{maximumSignificantDigits:15,useGrouping:false})
 const invPercent=n=>n==null?'—':(n>0?'+':'')+n.toLocaleString('pt-BR',{maximumFractionDigits:2,minimumFractionDigits:2})+'%'
 const invMoney=n=>n==null?'—':money(n)
 const invTone=n=>n==null?'':n<0?'negative':n>0?'positive':''
@@ -92,7 +93,7 @@ function invForm(a){
 }
 function invDetails(a){
  const v=invValue(a,state)
- popup(esc(a.name),line('Instituição',INV_TYPES[a.type],a.bank)+line('Aportado','',money(v.cost))+line('Valor da posição',v.value==null?'Pendente':v.source+' · '+invDay(v.date),invMoney(v.value))+line('Resultado bruto','Inclui proventos informados',invMoney(v.gain))+line('CDI comparável','Mesmo capital e datas até a avaliação',invMoney(v.cdi))+line('Diferença frente ao CDI','Resultado menos rendimento do CDI',v.gain==null||v.cdi==null?'—':money(v.gain-v.cdi))+ (a.type<2?line('Quantidade total','Unidades',String(v.qty)): '')+'<h3>Aportes</h3>'+a.lots.map((l,j)=>line(invDay(l.date),a.type<2?String(l.qty)+' unidades':'',money(l.cost),btn('Editar','invest:lot',a.id+':'+j))).join('')+actions(btn('+ Aporte','invest:lot',a.id),btn('Editar cadastro','invest:edit',a.id),btn(a.type<2?'Informar cotação':'Informar saldo','invest:manual',a.id),btn('Excluir posição','invest:delete',a.id))+'<small>Para vendas ou resgates, ajuste a posição e os lotes remanescentes. Não há apuração fiscal ou histórico de vendas nesta versão.</small>')
+ popup(esc(a.name),line('Instituição',INV_TYPES[a.type],a.bank)+line('Aportado','',money(v.cost))+line('Valor da posição',v.value==null?'Pendente':v.source+' · '+invDay(v.date),invMoney(v.value))+line('Resultado bruto','Inclui proventos informados',invMoney(v.gain))+line('CDI comparável','Mesmo capital e datas até a avaliação',invMoney(v.cdi))+line('Diferença frente ao CDI','Resultado menos rendimento do CDI',v.gain==null||v.cdi==null?'—':money(v.gain-v.cdi))+ (a.type<2?line('Quantidade total','Unidades',invQuantity(v.qty)): '')+'<h3>Aportes</h3>'+a.lots.map((l,j)=>line(invDay(l.date),a.type<2?invQuantity(l.qty)+' unidades':'',money(l.cost),btn('Editar','invest:lot',a.id+':'+j))).join('')+actions(btn('+ Aporte','invest:lot',a.id),btn('Editar cadastro','invest:edit',a.id),btn(a.type<2?'Informar cotação':'Informar saldo','invest:manual',a.id),btn('Excluir posição','invest:delete',a.id))+'<small>Para vendas ou resgates, ajuste a posição e os lotes remanescentes. Não há apuração fiscal ou histórico de vendas nesta versão.</small>')
 }
 function invLot(a,j){
  const old=a.lots[j]
