@@ -82,3 +82,15 @@ summary{cursor:pointer;font-weight:600;min-height:44px;padding:11px 0;color:var(
 .hero .positive{color:#8df5d8}.hero .negative{color:#ffb0b8}
 a{color:var(--brand)} nav button.selected{font-weight:750}
 @media(max-width:720px){nav button{font-size:clamp(9px,2.65vw,11px);gap:3px;letter-spacing:-.15px}nav svg{width:19px;height:19px}.inv-stats{gap:6px}.inv-stats b{font-size:13px}}
+
+/* Keyboard and privacy centre: preserve the existing light/dark palette. */
+:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+.hero :focus-visible{outline-color:#84f4d5}
+.skip{position:fixed;top:8px;left:8px;z-index:10;padding:12px;background:var(--paper);border-radius:10px;transform:translateY(-160%)}
+.skip:focus{transform:none}
+.legal-links{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px}
+.legal-links button{background:transparent;color:var(--brand);font-size:13px;border-color:transparent;text-decoration:underline;text-underline-offset:3px}
+.legal-copy h3{font-size:15px;margin:18px 0 6px}
+.legal-copy p{margin:8px 0;line-height:1.65}
+#mainContent{scroll-margin-top:10px}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}

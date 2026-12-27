@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
 })
 const fmt=d=>d.toISOString().slice(0,10), before=(n)=>fmt(new Date(Date.now()-n*86400000))
 async function run(engine,descriptor,name){
- const browser=await engine.launch()
+ const browser=await engine.launch(name.startsWith('Chromium')&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}: {})
  try{
  const ctx=await browser.newContext({...descriptor,serviceWorkers:'block'})
  const p=await ctx.newPage(),errors=[]
@@ -43,11 +43,25 @@ async function run(engine,descriptor,name){
  await p.locator('#theme').click();assert.notEqual(await p.locator('html').getAttribute('class'),theme);await width()
  await p.locator('#theme').click();await width()
  await p.reload();await click('Investimentos');assert.match(await view(),/Teste B/);assert.match(await view(),/660,00/)
+ // Test the legal centre and deletion using only this disposable browser profile.
+ await click('Privacidade');await p.getByRole('dialog',{name:'Política de privacidade'}).waitFor();await width()
+ await click('Central de privacidade');await click('Cookies e armazenamento');assert.match(await p.locator('dialog[open]').innerText(),/não instala cookies/);await click('Fechar')
+ await click('Suporte');assert.match(await p.locator('dialog[open]').innerText(),/Google Forms/);await click('Fechar')
+ await click('Extrato');await click('Por voz');await click('Iniciar microfone');assert.match(await p.locator('#feedback').innerText(),/Autorize/);await click('Fechar')
+ await click('Ajustes');await click('Central de privacidade');await click('Apagar dados deste navegador')
+ await fill('eraseConfirm','ERRADO');await click('Apagar definitivamente');assert.ok(await p.locator('#eraseConfirm').evaluate(e=>!e.validity.valid))
+ await p.evaluate(()=>localStorage.setItem('qa_other_app','preserve'))
+ await fill('eraseConfirm','APAGAR')
+ await Promise.all([p.waitForNavigation(),click('Apagar definitivamente')])
+ await p.waitForFunction(()=>document.querySelector('#ver').textContent.includes('1.4.0'))
+ assert.equal(await p.evaluate(()=>localStorage.getItem('clareza_v6')),null)
+ assert.equal(await p.evaluate(()=>localStorage.getItem('qa_other_app')),'preserve')
+ await click('Investimentos');assert.doesNotMatch(await view(),/Teste B/);await width()
  assert.deepEqual(errors,[])
- console.log(name+': cadastro, aporte, edição, CDI, cotação simulada, busca, claro/escuro, persistência e largura OK.')
+ console.log(name+': cadastro, aporte, edição, CDI, cotação simulada, busca, claro/escuro, persistência, privacidade, consentimento de voz, exclusão seletiva e largura OK.')
  }finally{await browser.close()}
 }
 server.listen(0,'127.0.0.1',async()=>{try{
  await run(chromium,{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3},'Chromium 390 × 844')
- await run(webkit,devices['iPhone 15']||devices['iPhone 13'],'WebKit iPhone emulado')
+ if(!process.env.CHROMIUM_ONLY)await run(webkit,devices['iPhone 15']||devices['iPhone 13'],'WebKit iPhone emulado')
  }catch(e){console.error(e);process.exitCode=1}finally{server.close()}})
