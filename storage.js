@@ -46,7 +46,7 @@ function lock(error=''){
  secret='';invBrapiToken='';state=empty();undo=null;pending=[];query='';$('toast').textContent='';modal.close();$('form').replaceChildren()
  $('view').replaceChildren();$('warning').textContent=''
  modal.oncancel=e=>e.preventDefault()
- $('form').innerHTML='<h2>Clareza bloqueado</h2><p>'+esc(error)+'</p>'+field('password','Senha','password')+'<button class="primary">Desbloquear</button>'
+ $('form').innerHTML='<h2 id="dialogTitle">Clareza bloqueado</h2><p>'+esc(error)+'</p>'+field('password','Senha','password')+'<button class="primary">Desbloquear</button>'
  $('form').onsubmit=e=>{e.preventDefault();const p=$('password').value;$('password').value='';modal.oncancel=null;modal.close();loadData(p)}
  modal.showModal()
 }

@@ -17,7 +17,7 @@ const names=k=>state[k].map(x=>x.name)
 function toast(s){clearTimeout(timer);$('toast').textContent=s;timer=setTimeout(()=>$('toast').textContent='',3500)}
 function popup(title,html,save,ok='Salvar'){
  modal.close();modal.oncancel=null
- $('form').innerHTML='<h2>'+title+'</h2>'+html+actions(btn('Fechar','close'),save?'<button class="primary">'+ok+'</button>':'')
+ $('form').innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+html+actions(btn('Fechar','close'),save?'<button class="primary">'+ok+'</button>':'')
  $('form').onsubmit=e=>{e.preventDefault();if(save)save(Object.fromEntries(new FormData(e.target)))}
  modal.showModal();modal.scrollTop=0
 }
@@ -26,7 +26,7 @@ function paint(){
  const dark=theme==='1'||theme==='auto'&&media.matches
  document.documentElement.classList.toggle('dark',dark)
  $('theme').innerHTML=icon(dark?'M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12':'M21 14A9 9 0 1 1 10 3A8 8 0 0 0 21 14Z')
- try{localStorage.setItem('clarezaDark',theme)}catch{}
+ $('theme').setAttribute('aria-label',dark?'Ativar modo claro':'Ativar modo escuro');try{localStorage.setItem('clarezaDark',theme)}catch{}
 }
 media.onchange=paint
 $('theme').onclick=()=>{theme=document.documentElement.classList.contains('dark')?'0':'1';paint()}
@@ -34,7 +34,7 @@ $('hide').onclick=()=>{hidden=!hidden;modal.close();$('form').replaceChildren();
 $('add').onclick=()=>entry()
 $('next').onclick=()=>{i++;draw()};$('prev').onclick=()=>{i--;draw()}
 $('month').onchange=e=>{if(e.target.value)i=ordinal(e.target.value);draw()}
-function go(n){page=n;count=50;draw();scrollTo(0,0)}
+function go(n){const navFocus=document.activeElement?.closest('nav');page=n;count=50;draw();scrollTo(0,0);if(navFocus)document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true})}
 function draw(){
  paint();for(const k of ['month','prev','next'])$(k).hidden=page===5;$('month').value=period(i);$('add').disabled=hidden
  document.querySelector('h1').textContent=titles[page]
@@ -42,7 +42,7 @@ function draw(){
  document.querySelector('nav').innerHTML=[0,1,2,3,5,4].map(j=>btn(icon(icons[j])+titles[j],'page',j,j===page?'selected':'')).join('')
  document.querySelector('nav button[data-n="'+page+'"]').setAttribute('aria-current','page')
  $('hide').innerHTML=icon('M2 12Q12 -3 22 12Q12 27 2 12M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12'+(hidden?'M3 3L21 21':''))
- $('hide').ariaLabel=hidden?'Mostrar valores':'Ocultar valores'
+ $('hide').setAttribute('aria-label',hidden?'Mostrar valores':'Ocultar valores');$('hide').setAttribute('aria-pressed',String(hidden))
  $('view').innerHTML=hidden?panel('Valores ocultos','Seus dados estão fora da tela.'+actions(btn('Mostrar valores','reveal')),'wide'):[home,ledger,plan,wallet,settings,investments][page]()
  if(!hidden&&page===5&&$('invSearch')){$('invSearch').oninput=e=>{invFilter=e.target.value;const tmp=document.createElement('div');tmp.innerHTML=investments();$('invList').innerHTML=tmp.querySelector('#invList').innerHTML}}
  if(!hidden&&page===1){$('search').oninput=e=>{query=e.target.value;count=50;$('list').innerHTML=listing()};$('kind').onchange=e=>{kind=+e.target.value;count=50;$('list').innerHTML=listing()}}

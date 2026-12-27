@@ -87,12 +87,12 @@ function simulator(){
 }
 function settings(){
  return panel('Modo convidado · Beta','<p>Você pode testar sem criar conta. Seus dados ficam neste navegador. A avaliação é opcional e enviada por formulário externo, sem transmitir seus lançamentos.</p>'+actions(btn('Enviar avaliação','feedback')))+panel('Preferências',actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
- panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
+ panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'),btn('Central de privacidade','legal:center'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
  panel('Fechamento e histórico','<p>'+(state.closed!=null?'Fechado até '+label(state.closed):'Todos os meses abertos')+'</p>'+actions(btn('Fechar até este mês','finish'),state.closed!=null?btn('Reabrir períodos','reopen'):'',undo?btn('Desfazer última ação','undo'):'')+state.history.slice(0,12).map(x=>line(x.msg,x.time)).join(''))+
  panel('Novidades · '+$('ver').textContent,'<p>Lançamento simplificado com seleção direta da operação e do pagamento. Confira o vencimento e a primeira parcela antes de salvar. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
 }
 function capture(voice){
- popup(voice?'Registrar por voz':'Ler comprovante','<p>Revise os dados antes de salvar. Você também pode colar o texto do banco.</p>'+(voice?'<small>O reconhecimento de voz pode enviar áudio ao serviço do navegador.</small>'+actions(btn('Iniciar microfone','listen')):field('photo','Imagem para leitura local','file','','accept="image/*"'))+'<label>Texto<textarea required id="phrase" name="phrase" placeholder="Gastei 85 reais no mercado ontem"></textarea></label><p id="feedback"></p>',f=>{
+ popup(voice?'Registrar por voz':'Ler comprovante','<p>Revise os dados antes de salvar. Você também pode colar o texto do banco.</p>'+(voice?'<small>O serviço de reconhecimento do navegador pode processar o áudio externamente. Você pode digitar sem usar o microfone.</small><label><input id="voiceConsent" type="checkbox"> Autorizo o processamento de voz para esta captura.</label>'+actions(btn('Iniciar microfone','listen')):field('photo','Imagem para leitura local','file','','accept="image/*"'))+'<label>Texto<textarea required id="phrase" name="phrase" placeholder="Gastei 85 reais no mercado ontem"></textarea></label><p id="feedback" role="status"></p>',f=>{
  const s=f.phrase,match=s.match(/(?:r\$|valor|total)\s*:?\s*([\d.,]+)/i)||s.match(/([\d.,]+)\s*(?:reais|real)\b/i)||s.match(/(\d+[,.]\d\d)/)
  const value=Number((match?.[1]||'').replace(/\.(?=\d{3}\b)/g,'').replace(',','.'))
  const dt=s.match(/(\d\d)\/(\d\d)\/(\d{4})/)
@@ -113,6 +113,7 @@ function capture(voice){
 function listen(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition
  const feedback=$('feedback'),target=$('phrase')
+ if(!$('voiceConsent')?.checked){feedback.textContent='Autorize o uso da voz ou digite o texto.';return}
  try{const rec=new SR();rec.lang='pt-BR';rec.onresult=e=>{target.value=e.results[0][0].transcript;feedback.textContent='Confira a transcrição.'};rec.onerror=()=>feedback.textContent='Não foi possível ouvir. Confira o microfone ou digite o texto.';rec.start();feedback.textContent='Ouvindo…';modal.addEventListener('close',()=>rec.abort(),{once:true})}catch{feedback.textContent='Use o ditado do teclado neste navegador.'}
 }
 function importFile(){
@@ -163,6 +164,7 @@ function backup(mode){
 let installer
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e})
 function handle(a,n){
+ if(a.startsWith('legal:'))return legalAction(a)
  if(a.startsWith('invest:'))return investmentAction(a,n)
  const j=+n,orig=state.rows.find(r=>r.id===n)
  if(a.startsWith('edit'))return entry(orig,a.slice(4))
@@ -170,7 +172,7 @@ function handle(a,n){
  switch(a){
  case 'close':modal.close();break
  case 'tour':tutorial();break
- case 'feedback':window.open('https://docs.google.com/forms/d/e/1FAIpQLSdZEd5vfdIv3pcIfmWngvY6vBhYI6G2VwVJqc_mgTCs232NeQ/viewform?usp=publish-editor','_blank','noopener,noreferrer');break
+ case 'feedback':legalAction('legal:support');break
  case 'page':go(j);break
  case 'reveal':hidden=false;draw();break
  case 'range':range=range===6?3:6;draw();break
@@ -228,7 +230,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.3.2 beta'
+$('ver').textContent='1.4.0 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[
