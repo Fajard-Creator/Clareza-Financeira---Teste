@@ -29,7 +29,7 @@ function home(){
  'Categorias':[...cats].sort((a,b)=>b[1]-a[1]).map(([c,n])=>line(c,'',money(n))+'<progress max="'+s.out+'" value="'+n+'"></progress>').join('')||'<p>Suas despesas aparecerão aqui.</p>',
  'Fluxo mensal':'<small>Receitas em verde · Despesas em coral</small><div class="chart">'+data.map((x,j)=>btn('<span class="sr">Receitas '+money(x.inc)+', despesas '+money(x.out)+'</span><span class="bars"><i style="height:'+x.inc/max*100+'%"></i><i style="height:'+x.out/max*100+'%"></i></span>'+label(i+j-range+1).split('.')[0],'period',i+j-range+1)).join('')+'</div>'+actions(btn(range===6?'Ver trimestre':'Ver semestre','range')),
  'Recentes':movements(rows.sort((a,b)=>b.due.localeCompare(a.due)).slice(0,3))+actions(btn('Abrir extrato','page',1))}
- return head+shortcuts+start+state.order.filter(t=>!empty||['Resumo','Fluxo mensal'].includes(t)).map(t=>panel(esc(t),cards[t])).join('')
+ return head+shortcuts+start+state.order.filter(t=>!empty||['Resumo','Fluxo mensal'].includes(t)).map(t=>panel(esc(t),cards[t])).join('')+panel('Ajude a melhorar o Clareza','<p>Está testando? Conte o que funcionou e o que precisa melhorar.</p>'+actions(btn('Enviar avaliação','feedback')),'wide')
 }
 function insight(q){
  q=normalize(q)
@@ -86,7 +86,7 @@ function simulator(){
  },'Calcular impacto')
 }
 function settings(){
- return panel('Preferências',actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
+ return panel('Modo convidado · Beta','<p>Você pode testar sem criar conta. Seus dados ficam neste navegador. A avaliação é opcional e enviada por formulário externo, sem transmitir seus lançamentos.</p>'+actions(btn('Enviar avaliação','feedback')))+panel('Preferências',actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
  panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
  panel('Fechamento e histórico','<p>'+(state.closed!=null?'Fechado até '+label(state.closed):'Todos os meses abertos')+'</p>'+actions(btn('Fechar até este mês','finish'),state.closed!=null?btn('Reabrir períodos','reopen'):'',undo?btn('Desfazer última ação','undo'):'')+state.history.slice(0,12).map(x=>line(x.msg,x.time)).join(''))+
  panel('Novidades · '+$('ver').textContent,'<p>Lançamento simplificado com seleção direta da operação e do pagamento. Confira o vencimento e a primeira parcela antes de salvar. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
@@ -169,6 +169,7 @@ function handle(a,n){
  switch(a){
  case 'close':modal.close();break
  case 'tour':tutorial();break
+ case 'feedback':window.open('https://docs.google.com/forms/d/e/1FAIpQLSdZEd5vfdIv3pcIfmWngvY6vBhYI6G2VwVJqc_mgTCs232NeQ/viewform?usp=publish-editor','_blank','noopener,noreferrer');break
  case 'page':go(j);break
  case 'reveal':hidden=false;draw();break
  case 'range':range=range===6?3:6;draw();break
@@ -226,7 +227,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.2 beta'
+$('ver').textContent='1.2.1 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[
