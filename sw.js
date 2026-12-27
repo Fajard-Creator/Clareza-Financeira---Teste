@@ -1,4 +1,4 @@
-const name='clareza-financeira-1.3.0'
+const name='clareza-financeira-1.3.1'
 const assets=['./','./index.html','./style.css','./core.js','./investments.js','./storage.js','./ui.js','./features.js','./icon.svg','./manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil(caches.open(name).then(c=>c.addAll(assets)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('clareza-financeira-')&&k!==name).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))

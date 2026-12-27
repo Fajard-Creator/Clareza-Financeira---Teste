@@ -228,7 +228,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.3.0 beta'
+$('ver').textContent='1.3.1 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[

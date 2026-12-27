@@ -42,6 +42,12 @@ async function test(){
  assert.throws(()=>upgrade({...testState,investments:[{...asset,lots:[{...lot,qty:0}]}]}))
  assert.throws(()=>upgrade({...testState,investments:[asset,asset]}))
  assert.equal(invSummary({...testState,investments:[asset,{...asset,id:'noquote',quote:null}]}).covered,400)
+ assert.deepEqual(invCoinbaseQuote({data:{base:'BTC',currency:'BRL',amount:'550000'}},'BTC','2026-01-05'),{value:550000,date:'2026-01-05',source:'Coinbase (consulta)'})
+ assert.throws(()=>invCoinbaseQuote({data:{base:'ETH',currency:'BRL',amount:'550000'}},'BTC'))
+ assert.throws(()=>invCoinbaseQuote({data:{currency:'USD',amount:'550000'}},'BTC'))
+ assert.throws(()=>invCoinbaseQuote({data:{currency:'BRL',amount:'0'}},'BTC'))
+ assert.equal(invValue({...asset,quote:invCoinbaseQuote({data:{base:'BTC',currency:'BRL',amount:'550000'}},'BTC','2026-01-05')},testState,'2026-01-05').value,550)
+ assert.doesNotThrow(()=>upgrade({...testState,investments:[{...asset,quote:invCoinbaseQuote({data:{currency:'BRL',amount:'550000'}},'BTC','2026-01-05')}]}))
  const pass='teste-unitario-123'
  const bytes=new Uint8Array(await (await pack(state,pass)).arrayBuffer())
  assert.deepEqual(await unpack(bytes,pass),state)

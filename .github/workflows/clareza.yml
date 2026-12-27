@@ -35,3 +35,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST repos/$GITHUB_REPOSITORY/pages/builds
 
+  mobile:
+    name: Testes mobile Chromium e WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node test-mobile.cjs
