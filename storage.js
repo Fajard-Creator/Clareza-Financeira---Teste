@@ -43,7 +43,7 @@ async function change(msg,fn,pass=secret,replace=false){
 }
 function lock(error=''){
  if(busy)return
- secret='';state=empty();undo=null;pending=[];query='';$('toast').textContent='';modal.close();$('form').replaceChildren()
+ secret='';invBrapiToken='';state=empty();undo=null;pending=[];query='';$('toast').textContent='';modal.close();$('form').replaceChildren()
  $('view').replaceChildren();$('warning').textContent=''
  modal.oncancel=e=>e.preventDefault()
  $('form').innerHTML='<h2>Clareza bloqueado</h2><p>'+esc(error)+'</p>'+field('password','Senha','password')+'<button class="primary">Desbloquear</button>'
@@ -58,3 +58,4 @@ addEventListener('storage',e=>{if(e.key!==db)return
  $('warning').textContent='Outra aba alterou seus dados. Recarregue para continuar.'
  alert('Os dados foram atualizados em outra aba. Copie suas alterações pendentes antes de recarregar. Não vamos substituir seus dados.')
  }else location.reload()})
+

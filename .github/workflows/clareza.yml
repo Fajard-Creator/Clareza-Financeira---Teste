@@ -21,11 +21,11 @@ jobs:
           path: site
       - name: Sincronizar somente arquivos do aplicativo
         run: |
-          cp index.html style.css core.js storage.js ui.js features.js icon.svg manifest.webmanifest sw.js test.cjs site/
+          cp index.html style.css core.js investments.js storage.js ui.js features.js icon.svg manifest.webmanifest sw.js test.cjs site/
           cd site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- index.html style.css core.js storage.js ui.js features.js icon.svg manifest.webmanifest sw.js test.cjs
+          git add -- index.html style.css core.js investments.js storage.js ui.js features.js icon.svg manifest.webmanifest sw.js test.cjs
           if ! git diff --cached --quiet; then
             git commit -m "Publicar Clareza $GITHUB_SHA"
             git push origin HEAD:gh-pages
@@ -34,3 +34,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST repos/$GITHUB_REPOSITORY/pages/builds
+

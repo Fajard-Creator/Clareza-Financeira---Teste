@@ -1,6 +1,6 @@
 let state
 const assert=require('node:assert/strict'),fs=require('node:fs')
-const src=fs.readFileSync(__dirname+'/core.js','utf8')
+const src=fs.readFileSync(__dirname+'/core.js','utf8')+'\n'+fs.readFileSync(__dirname+'/investments.js','utf8')
 eval(src+';('+test.toString()+')()')
 async function test(){
  const r={id:'a',date:'2026-01-31',desc:'Teste',cat:'teste',value:-100,recurring:false,parts:3}
@@ -25,6 +25,23 @@ async function test(){
  state.rows[0].to=1
  assert.deepEqual(balances(),[-33.34,33.34])
  assert.ok(!sums(i).out)
+ const lot={date:'2026-01-02',cost:400,qty:0.001}
+ const asset={id:'btc',name:'Bitcoin',bank:'Nubank',type:1,symbol:'BTC',rate:0,cash:0,maturity:'',lots:[lot],quote:{value:500000,date:'2026-01-05',source:'manual'}}
+ const testState=upgrade({rows:[],reserve:0,limit:0,investments:[asset],cdiStart:'2026-01-02',cdi:[{date:'2026-01-02',rate:.05}]})
+ assert.equal(invValue(asset,testState,'2026-01-05').value,500)
+ assert.equal(invValue(asset,testState,'2026-01-05').gain,100)
+ assert.equal(invValue(asset,testState,'2026-01-05').cdi,.2)
+ const added={...asset,lots:[lot,{date:'2026-01-03',cost:100,qty:.0002}]}
+ assert.equal(invValue(added,testState,'2026-01-05').value,600)
+ assert.equal(invValue(added,testState,'2026-01-05').gain,100)
+ assert.equal(invValue({...asset,quote:null},testState).value,null)
+ assert.equal(invValue({...asset,lots:[{...lot,date:'2026-01-06'}]},testState).value,null)
+ const cdb={...asset,id:'cdb',type:2,rate:110,lots:[{...lot,qty:0}],quote:null}
+ assert.equal(invValue(cdb,testState,'2026-01-05').value,400.22)
+ assert.equal(invFactor(testState,'2025-01-01','2026-01-05'),null)
+ assert.throws(()=>upgrade({...testState,investments:[{...asset,lots:[{...lot,qty:0}]}]}))
+ assert.throws(()=>upgrade({...testState,investments:[asset,asset]}))
+ assert.equal(invSummary({...testState,investments:[asset,{...asset,id:'noquote',quote:null}]}).covered,400)
  const pass='teste-unitario-123'
  const bytes=new Uint8Array(await (await pack(state,pass)).arrayBuffer())
  assert.deepEqual(await unpack(bytes,pass),state)
@@ -45,3 +62,4 @@ async function test(){
  state.rows=Array.from({length:10000},(_,j)=>({...r,id:String(j),skip:[],paid:{}}))
  console.time('10 mil registros');assert.equal(sums(i).out,333400);console.timeEnd('10 mil registros')
 }
+

@@ -74,13 +74,14 @@ const portion=(r,i=r.index||0)=>{
  return Math.sign(r.value)*(Math.floor(total/r.parts)+(i<total%r.parts?1:0))/100
 }
 function upgrade(data){
- const obj={accounts:[{name:'Principal',value:0}],cards:[],goals:[],assets:[],debts:[],people:[],budgets:{},history:[],order:['Resumo','Em foco','Agenda','Categorias','Fluxo mensal','Recentes'],...data}
+ const obj={accounts:[{name:'Principal',value:0}],cards:[],goals:[],assets:[],investments:[],cdi:[],cdiStart:'',invAuto:false,debts:[],people:[],budgets:{},history:[],order:['Resumo','Em foco','Agenda','Categorias','Fluxo mensal','Recentes'],...data}
  for(const k of ['accounts','cards','goals','assets','debts','people','history','order'])if(!Array.isArray(obj[k]))throw Error('Formato inválido')
  if(!obj.accounts.length||!obj.budgets||typeof obj.budgets!=='object')throw Error()
  for(const r of obj.rows){
   r.account??=0;r.paid??={};r.skip??=[]
   if(!obj.accounts[r.account]||!Array.isArray(r.skip)||typeof r.paid!=='object'||!r.paid)throw Error('Dados inválidos')
  }
+ validateInvestments(obj)
  return obj
 }
 function active(i){
@@ -177,3 +178,4 @@ function reviewImport(rows,account){
  return {...r,account,reason,duplicate:!!reason}
  })
 }
+

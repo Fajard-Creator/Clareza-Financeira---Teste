@@ -59,7 +59,7 @@ function insight(q){
 }
 function plan(){
  return panel('Planejamento',actions(btn('Simular compra','sim'),btn('Orçamento mensal','budget'),btn('Assistente','ask'))+Array.from({length:6},(_,j)=>line(label(i+j),'Margem prevista',money(sums(i+j).free))).join(''))+
- panel('Metas',state.goals.map((g,j)=>line(g.name,'Meta de '+money(g.value)+' · aporte de '+money(g.monthly),money(g.saved),btn('Atualizar','goal',j))+'<progress max="'+g.value+'" value="'+g.saved+'"></progress>').join('')+actions(btn('+ Meta','goal'))+'<small>Inclua os aportes na reserva mensal. Atualize o saldo das metas manualmente.</small>')+inventory('debts','Dívidas')+inventory('assets','Investimentos e bens')
+ panel('Metas',state.goals.map((g,j)=>line(g.name,'Meta de '+money(g.value)+' · aporte de '+money(g.monthly),money(g.saved),btn('Atualizar','goal',j))+'<progress max="'+g.value+'" value="'+g.saved+'"></progress>').join('')+actions(btn('+ Meta','goal'))+'<small>Inclua os aportes na reserva mensal. Atualize o saldo das metas manualmente.</small>')+inventory('debts','Dívidas')+inventory('assets','Bens e posições manuais')+panel('Investimentos', '<p>Acompanhe aportes e rentabilidade na nova carteira.</p>'+btn('Abrir investimentos','page',5))
 }
 function inventory(k,t){return panel(t,state[k].map((a,j)=>line(a.name,a.note,money(a.value),btn('Editar','inventory',k+':'+j))).join('')+actions(btn('Adicionar','inventory',k+':')))}
 function used(j){return cardExposure(j,current())}
@@ -163,6 +163,7 @@ function backup(mode){
 let installer
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e})
 function handle(a,n){
+ if(a.startsWith('invest:'))return investmentAction(a,n)
  const j=+n,orig=state.rows.find(r=>r.id===n)
  if(a.startsWith('edit'))return entry(orig,a.slice(4))
  if(a.startsWith('delete')){if(confirm('Excluir conforme o período escolhido?'))change('Exclusão registrada',()=>removePart(state.rows.find(r=>r.id===n),i,a.slice(6)));return}
@@ -227,7 +228,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.2.1 beta'
+$('ver').textContent='1.3.0 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[
@@ -235,6 +236,7 @@ function tutorial(){
  [0,'.big','Seu saldo','Aqui entram só os valores confirmados de todas as contas.'],
  [0,'.chart','Fluxo mensal','Compare receitas e despesas no gráfico. Para ver cada lançamento, abra o Extrato.'],
  [2,'[data-act="goal"]','Metas','Em Planejar, toque em + Meta e defina quanto quer guardar.'],
+ [5,'[data-act="invest:add"]','Investimentos','Cadastre posições de diferentes bancos e acompanhe seus aportes.'],
  [0,'#theme','Claro ou escuro','Toque na lua ou no sol para trocar o tema.']
  ]
  let n=0,target
@@ -301,3 +303,6 @@ loadData().then(()=>{
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Modo offline indisponível.'))
 
 function lastBackup(){try{return localStorage.getItem(db+'_last')}catch{return ''}}
+
+
+setInterval(()=>{if(state.invAuto&&state.investments.length&&!document.hidden&&Date.now()-Math.max(state.invLast||0,invAttempt)>3600000)invRefresh(true)},60000)
