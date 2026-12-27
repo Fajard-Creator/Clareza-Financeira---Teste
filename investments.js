@@ -12,7 +12,7 @@ function validateInvestments(s){
   if(a.type<2&&!/^[A-Z0-9]{1,16}$/.test(a.symbol))throw Error('Código de ativo inválido.')
   if(a.maturity!==''&&!invDate(a.maturity))throw Error('Vencimento inválido.')
   for(const l of a.lots)if(!invDate(l.date)||l.date<'1990-01-01'||l.date>now()||!validMoney(l.cost)||l.cost<=0||!invNum(l.qty)||a.type<2&&l.qty<=0||a.maturity&&l.date>a.maturity)throw Error('Aporte inválido.')
-  if(a.quote!=null&&(!invNum(a.quote.value)||!invDate(a.quote.date)||a.quote.date>now()||!['manual','brapi','Mercado Bitcoin'].includes(a.quote.source)))throw Error('Cotação inválida.')
+  if(a.quote!=null&&(!invNum(a.quote.value)||!invDate(a.quote.date)||a.quote.date>now()||!['manual','brapi','Mercado Bitcoin','Coinbase (consulta)'].includes(a.quote.source)))throw Error('Cotação inválida.')
  }
  let prev=''
  for(const x of s.cdi){if(!invDate(x.date)||x.date<=prev||!invNum(x.rate,5))throw Error('Série CDI inválida.');prev=x.date}
@@ -110,12 +110,20 @@ function invManual(a){
  })
 }
 function invConfig(){
- popup('Fontes e atualização','<p>Consultas gratuitas: Banco Central (CDI), Mercado Bitcoin (pares em reais) e brapi (PETR4, VALE3, MGLU3, ITUB4 em modo teste). Outros códigos B3: use sua própria chave de consulta do plano gratuito da brapi ou informe a cotação manualmente.</p><p>Somente códigos públicos dos ativos e intervalo de datas são enviados. Seus valores, aportes e instituições permanecem no navegador.</p><label>Chave brapi gratuita (opcional, somente nesta sessão)<input name="invToken" type="password" autocomplete="off" maxlength="200" placeholder="'+(invBrapiToken?'Chave já definida nesta sessão':'Sem chave')+'"></label><small>Não é senha de banco. A chave não é salva nem incluída em cópias. Limites e termos da brapi se aplicam.</small><label><input name="invAuto" type="checkbox" '+(state.invAuto?'checked':'')+'> Atualizar aproximadamente a cada hora, enquanto o app estiver aberto e desbloqueado</label><small>Conexão, limites gratuitos e disponibilidade das fontes podem impedir consultas. Nunca substituímos valores por cotações fictícias. Dados: <a href="https://www.bcb.gov.br/" target="_blank" rel="noopener">BCB</a>, <a href="https://api.mercadobitcoin.net/" target="_blank" rel="noopener">Mercado Bitcoin</a> e <a href="https://brapi.dev/" target="_blank" rel="noopener">brapi</a>.</small>',f=>{if(f.invToken)invBrapiToken=f.invToken.trim();change('Automação configurada',()=>state.invAuto=!!f.invAuto)})
+ popup('Fontes e atualização','<p>Consultas gratuitas: Banco Central (CDI), Coinbase (criptomoedas em reais; referência na hora da consulta), Mercado Bitcoin (fonte alternativa) e brapi (PETR4, VALE3, MGLU3, ITUB4 em modo teste). Outros códigos B3: use sua própria chave de consulta do plano gratuito da brapi ou informe a cotação manualmente.</p><p>Somente códigos públicos dos ativos e intervalo de datas são enviados. Seus valores, aportes e instituições permanecem no navegador.</p><label>Chave brapi gratuita (opcional, somente nesta sessão)<input name="invToken" type="password" autocomplete="off" maxlength="200" placeholder="'+(invBrapiToken?'Chave já definida nesta sessão':'Sem chave')+'"></label><small>Não é senha de banco. A chave não é salva nem incluída em cópias. Limites e termos da brapi se aplicam.</small><label><input name="invAuto" type="checkbox" '+(state.invAuto?'checked':'')+'> Atualizar aproximadamente a cada hora, enquanto o app estiver aberto e desbloqueado</label><small>Conexão, limites gratuitos e disponibilidade das fontes podem impedir consultas. Nunca substituímos valores por cotações fictícias. Dados: <a href="https://www.coinbase.com/" target="_blank" rel="noopener">Coinbase</a>, <a href="https://www.bcb.gov.br/" target="_blank" rel="noopener">BCB</a>, <a href="https://api.mercadobitcoin.net/" target="_blank" rel="noopener">Mercado Bitcoin</a> e <a href="https://brapi.dev/" target="_blank" rel="noopener">brapi</a>.</small>',f=>{if(f.invToken)invBrapiToken=f.invToken.trim();change('Automação configurada',()=>state.invAuto=!!f.invAuto)})
 }
 async function invFetch(url,headers={}){const r=await fetch(url,{headers,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 function invTimestamp(n){n=Number(n);if(n>1e17)n/=1e6;else if(n>1e14)n/=1e3;else if(n<1e11)n*=1000;const d=new Date(n);if(!Number.isFinite(d.getTime())||n>Date.now()+300000||n<946684800000)throw Error('Data de cotação inválida');return iso(d)}
+function invCoinbaseQuote(payload,symbol,date=now()){
+ const d=payload?.data
+ if(!d||d.currency!=='BRL'||(d.base&&d.base!==symbol)||typeof d.amount!=='string'&&typeof d.amount!=='number')throw Error('Par de cotação incompatível')
+ const value=Number(d.amount)
+ if(!invNum(value)||value<=0||!invDate(date))throw Error('Preço inválido')
+ return {value,date,source:'Coinbase (consulta)'}
+}
 async function invRefresh(auto=false){
- if(invRefreshing||busy||blocked||hidden||modal.open||!state.investments.length)return
+ if(invRefreshing||busy||blocked||hidden||modal.open)return
+ if(!state.investments.length){if(!auto)toast('Cadastre um investimento antes de consultar cotações.');return}
  if(!auto&&Date.now()-invAttempt<60000)return toast('Aguarde um minuto entre consultas.')
  const snapshot=state;invAttempt=Date.now();invRefreshing=true;invNotice='Consultando fontes públicas…';if(page===5)draw()
  const updates=new Map(),errors=[];let cdi=null,start=null
@@ -139,7 +147,23 @@ async function invRefresh(auto=false){
   await new Promise(r=>setTimeout(r,3100))
  }})())
  const crypt=[...groups.values()].filter(a=>a.type===1)
- if(crypt.length)jobs.push((async()=>{for(let j=0;j<crypt.length;j+=20){const slice=crypt.slice(j,j+20);try{const r=await invFetch('https://api.mercadobitcoin.net/api/v4/tickers?symbols='+encodeURIComponent(slice.map(a=>a.symbol+'-BRL').join(',')));for(const a of slice){const x=r.find(x=>x.pair===a.symbol+'-BRL');try{if(!x||!invNum(+x.last)||+x.last<=0)throw Error();updates.set('1:'+a.symbol,{value:+x.last,date:invTimestamp(x.date),source:'Mercado Bitcoin'})}catch{errors.push(a.symbol)}}}catch{errors.push(...slice.map(a=>a.symbol))}if(j+20<crypt.length)await new Promise(r=>setTimeout(r,1100))}})())
+ if(crypt.length)jobs.push((async()=>{
+  const remaining=[]
+  for(const a of crypt){
+   try{
+    const r=await invFetch('https://api.coinbase.com/v2/prices/'+encodeURIComponent(a.symbol+'-BRL')+'/spot')
+    updates.set('1:'+a.symbol,invCoinbaseQuote(r,a.symbol))
+   }catch{remaining.push(a)}
+  }
+  for(let j=0;j<remaining.length;j+=20){
+   const slice=remaining.slice(j,j+20)
+   try{
+    const r=await invFetch('https://api.mercadobitcoin.net/api/v4/tickers?symbols='+encodeURIComponent(slice.map(a=>a.symbol+'-BRL').join(',')))
+    for(const a of slice){try{const x=r.find(x=>x.pair===a.symbol+'-BRL');if(!x||!invNum(+x.last)||+x.last<=0)throw Error();updates.set('1:'+a.symbol,{value:+x.last,date:invTimestamp(x.date),source:'Mercado Bitcoin'})}catch{errors.push(a.symbol)}}
+   }catch{errors.push(...slice.map(a=>a.symbol))}
+   if(j+20<remaining.length)await new Promise(r=>setTimeout(r,1100))
+  }
+ })())
  await Promise.allSettled(jobs);invRefreshing=false
  if(state!==snapshot||modal.open||busy||hidden||blocked){invNotice='Consulta interrompida; seus dados foram preservados.';if(!modal.open&&page===5)draw();return}
  invNotice=updates.size+' cotação(ões) consultada(s). '+(cdi?'CDI consultado. ':'')+(errors.length?'Indisponíveis: '+errors.join(', ')+'. Valores anteriores preservados.':'')
