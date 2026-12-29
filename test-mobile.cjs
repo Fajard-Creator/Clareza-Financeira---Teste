@@ -14,7 +14,7 @@ async function run(engine,descriptor,name){
  try{
  const ctx=await browser.newContext({...descriptor,serviceWorkers:'block'})
  const p=await ctx.newPage(),errors=[]
- p.on('pageerror',e=>errors.push(String(e)))
+ p.on('pageerror',e=>{console.error(e);errors.push(String(e))});p.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,300))})
  await p.addInitScript(()=>localStorage.setItem('clarezaTour','1'))
  await p.route('https://api.coinbase.com/**',r=>r.fulfill({json:{data:{base:'BTC',currency:'BRL',amount:'550000'}}}))
  await p.route('https://api.bcb.gov.br/**',r=>r.fulfill({json:Array.from({length:5},(_,i)=>({data:before(4-i).split('-').reverse().join('/'),valor:'0.05'}))}))
@@ -62,6 +62,7 @@ async function run(engine,descriptor,name){
  assert.equal(await p.evaluate(()=>localStorage.getItem('qa_other_app')),'preserve')
  await click('Investimentos');assert.doesNotMatch(await view(),/Teste B/);await width()
  await require('./chat-browser.cjs')(p)
+ await require('./document-test.cjs')(p)
  await p.waitForFunction(()=>!busy)
  await click('Agenda');await click('+ Agendar');await fill('agDesc','Teste agenda');await fill('agValue','18');await fill('agCat','Outros')
  await p.locator('dialog[open] .primary').click()
@@ -69,6 +70,17 @@ async function run(engine,descriptor,name){
  await p.reload();await click('Agenda');assert.match(await view(),/Teste agenda/)
  await click('Simulações');await click('Acumular dinheiro');await fill('monthly','1000');await fill('months','12');await click('Calcular')
  assert.match(await p.locator('dialog[open]').innerText(),/12.000,00/)
+ await click('Fechar')
+ await p.evaluate(async()=>{
+ const data=JSON.stringify(state)
+ await vault('erase')
+ localStorage.setItem(db,data)
+ })
+ await p.reload()
+ await p.waitForFunction(()=>document.querySelector('#chatText'))
+ assert.equal(await p.evaluate(()=>state.schedules.length),1)
+ assert.equal(await p.evaluate(()=>localStorage.getItem(db)),null)
+ assert.equal(await p.evaluate(async()=>JSON.parse(await vault()).rows.length),2)
  assert.deepEqual(errors,[])
  console.log(name+': cadastro, aporte, edição, CDI, cotação simulada, busca, claro/escuro, persistência, privacidade, consentimento de voz, exclusão seletiva e largura OK.')
  }finally{await browser.close()}
