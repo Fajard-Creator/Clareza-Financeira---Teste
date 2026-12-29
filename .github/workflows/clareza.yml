@@ -8,7 +8,7 @@ permissions:
   pages: write
 concurrency:
   group: publicar-clareza
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   publish:
     needs: mobile

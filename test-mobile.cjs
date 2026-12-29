@@ -14,6 +14,7 @@ async function run(engine,descriptor,name){
  try{
  const ctx=await browser.newContext({...descriptor,serviceWorkers:'block'})
  const p=await ctx.newPage(),errors=[]
+ p.waitForFunction=async(fn,arg,opts={})=>{const end=Date.now()+(opts.timeout||12000);do{if(await p.evaluate(fn,arg))return;await p.waitForTimeout(100)}while(Date.now()<end);throw Error("Tempo excedido "+fn+" "+(await p.locator("body").innerText()).slice(-550))}
  p.on('pageerror',e=>{console.error(e);errors.push(String(e))});p.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,300))})
  await p.addInitScript(()=>localStorage.setItem('clarezaTour','1'))
  await p.route('https://api.coinbase.com/**',r=>r.fulfill({json:{data:{base:'BTC',currency:'BRL',amount:'550000'}}}))
