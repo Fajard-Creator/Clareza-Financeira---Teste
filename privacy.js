@@ -2,7 +2,7 @@
 const legalDate='27/12/2026'
 const legalText={
  privacy:['Política de privacidade',`<p>Versão beta · ${legalDate}</p>
- <h3>Dados e finalidade</h3><p>O Clareza organiza receitas, despesas, metas, contas, cartões e investimentos. Não exige cadastro, CPF, senha bancária ou Open Finance. Os registros, preferências, histórico e cópias locais permanecem no armazenamento deste navegador. Não há sincronização entre dispositivos.</p>
+ <h3>Dados e finalidade</h3><p>O Clareza organiza receitas, despesas, metas, contas, cartões e investimentos. Não exige cadastro, CPF, senha bancária ou Open Finance. Os registros financeiros e até 30 mensagens do chat normal ficam no IndexedDB. O modo privado mantém a conversa apenas na memória. As preferências, o histórico e as cópias locais permanecem no armazenamento deste navegador. Não há sincronização entre dispositivos.</p>
  <h3>Proteção e retenção</h3><p>Os dados ficam no aparelho até você excluí-los ou limpar o navegador. Por padrão, não são criptografados pelo Clareza. Em Ajustes, você pode ativar a proteção por senha (AES-GCM), que também permite bloquear a tela por inatividade. Guarde uma cópia protegida; esquecer a senha pode impedir a recuperação. A proteção não impede todos os riscos de um dispositivo comprometido.</p>
  <h3>Serviços externos</h3><p>O GitHub Pages hospeda o site e pode processar identificadores técnicos, como IP e registros de acesso. A consulta opcional de cotações envia códigos de ativos e intervalos de datas ao Banco Central, Coinbase, Mercado Bitcoin ou brapi; estes serviços podem receber IP e metadados. A chave brapi, quando fornecida, é enviada apenas à brapi e mantida na sessão. Não enviamos saldos, aportes ou nomes de instituições às fontes de cotação. Códigos e datas podem revelar interesses financeiros.</p>
  <p>O reconhecimento de voz, quando autorizado, pode processar áudio fora do aparelho pelo serviço do navegador. A leitura de arquivos e a análise textual local não exigem envio ao Clareza. O formulário externo de avaliação recebe somente o que você enviar nele, além dos dados técnicos que o Google possa coletar. Não envie extratos, senhas, documentos ou dados financeiros pelo formulário.</p>
@@ -23,15 +23,15 @@ function legalAction(a){
   window.open('https://docs.google.com/forms/d/e/1FAIpQLSdZEd5vfdIv3pcIfmWngvY6vBhYI6G2VwVJqc_mgTCs232NeQ/viewform?usp=publish-editor','_blank','noopener,noreferrer');return
  }
  if(k==='erase'){
-  return popup('Apagar dados deste navegador','<p>Esta ação apaga lançamentos, investimentos, preferências, histórico, senha e cópias locais do Clareza. Não apaga arquivos baixados nem envios externos. Faça uma cópia primeiro. Feche outras abas do Clareza antes de continuar.</p>'+field('eraseConfirm','Digite APAGAR para confirmar','text','','required autocomplete="off" pattern="APAGAR"')+'<p id="eraseStatus" role="alert"></p>',f=>{
+  return popup('Apagar dados deste navegador','<p>Esta ação apaga lançamentos, investimentos, preferências, histórico, senha e cópias locais do Clareza. Não apaga arquivos baixados nem envios externos. Faça uma cópia primeiro. Feche outras abas do Clareza antes de continuar.</p>'+field('eraseConfirm','Digite APAGAR para confirmar','text','','required autocomplete="off" pattern="APAGAR"')+'<p id="eraseStatus" role="alert"></p>',async f=>{
    if(f.eraseConfirm!=='APAGAR'||busy)return
    try{
-    if(localStorage.getItem(db)!==saved)throw Error('Outra aba alterou seus dados. Recarregue e tente novamente.')
-    const keys=[db,old,db+'_copy',db+'_last','clarezaDark','clarezaTour']
+    busy=true;await vault('erase');vaultNotify()
+    const keys=[db,old,db+'_copy',db+'_last','clarezaDark','clarezaTour','clarezaStart']
     keys.forEach(k=>localStorage.removeItem(k))
     if(keys.some(k=>localStorage.getItem(k)!==null))throw Error('Não foi possível apagar todos os registros.')
     location.reload()
-   }catch(e){$('eraseStatus').textContent=e.message||'Falha ao apagar os dados. Confira o armazenamento.'}
+   }catch(e){busy=false;$('eraseStatus').textContent=e.message||'Falha ao apagar os dados. Confira o armazenamento.'}
   },'Apagar definitivamente')
  }
  const doc=legalText[k]

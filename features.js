@@ -2,13 +2,13 @@ function home(){
  const s=sums(i),b=budget(i),rows=active(i),cash=total(balances(),x=>x)
  const pending=rows.filter(r=>!r.done&&r.value<0&&r.to==null).sort((a,b)=>a.due.localeCompare(b.due))
  const due=-total(pending,r=>portion(r)),days=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate()-new Date().getDate()+1
- const prior=total(state.rows.filter(r=>r.to==null&&r.value<0),r=>{
+ const prior=agendaOverdue()+total(state.rows.filter(r=>r.to==null&&r.value<0),r=>{
  let v=0
  for(let k=ordinal(r.date);k<Math.min(current(),r.end??Infinity,r.recurring?Infinity:ordinal(r.date)+r.parts);k++)if(!r.paid[k]&&!r.skip.includes(k))v-=portion(r,r.recurring?0:k-ordinal(r.date))
  return v
  })
  const daily=Math.floor(Math.max(0,cash-prior-due-b.reserve)*100/days)/100
- const empty=!state.rows.length&&!state.accounts.some(a=>a.value)
+ const empty=!state.schedules.length&&!state.rows.length&&!state.accounts.some(a=>a.value)
  const heroCurrent=i===current()
  const heroValue=heroCurrent?cash:s.free
  const intro=heroCurrent?'Saldo confirmado hoje':'Margem prevista · '+label(i)
@@ -86,7 +86,7 @@ function simulator(){
  },'Calcular impacto')
 }
 function settings(){
- return panel('Modo convidado · Beta','<p>Você pode testar sem criar conta. Seus dados ficam neste navegador. A avaliação é opcional e enviada por formulário externo, sem transmitir seus lançamentos.</p>'+actions(btn('Enviar avaliação','feedback')))+panel('Preferências',actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
+ return panel('Modo convidado · Beta','<p>Você pode testar sem criar conta. Seus dados ficam neste navegador. A avaliação é opcional e enviada por formulário externo, sem transmitir seus lançamentos.</p>'+actions(btn('Enviar avaliação','feedback')))+panel('Preferências','<p>Abrir em '+(startPage()===6?'Chat':'Início')+'</p>'+actions(btn('Abrir no chat','startPage',6),btn('Abrir no início','startPage',0))+actions(btn('Rever tutorial','tour'),btn('Claro','light'),btn('Escuro','dark'),btn('Sistema','auto'))+'<p>Ordem da tela inicial</p>'+state.order.map((t,j)=>line(t,'','',j?btn('Subir','up',j):'')).join('')+actions(btn('Instalar aplicativo','install')))+
  panel('Privacidade e cópias','<p>'+(secret?'Proteção ativa. Bloqueio após 5 minutos de inatividade.':'Dados sem senha neste navegador.')+'</p><small>Limpar este navegador pode apagar tudo. Guarde uma cópia protegida fora do aparelho.</small>'+actions(secret?btn('Bloquear agora','lock'):btn('Proteger com senha','protect'),btn('Baixar cópia','backup'),btn('Restaurar arquivo','restore'),btn('Central de privacidade','legal:center'))+'<p>Último download solicitado: '+esc(lastBackup()||'nenhum')+'</p>'+actions(btn(state.auto?'Desativar cópia local':'Ativar cópia local','autoCopy'),btn('Recuperar anterior','recover'))+'<small>A cópia local mantém uma versão anterior no mesmo navegador.</small>')+
  panel('Fechamento e histórico','<p>'+(state.closed!=null?'Fechado até '+label(state.closed):'Todos os meses abertos')+'</p>'+actions(btn('Fechar até este mês','finish'),state.closed!=null?btn('Reabrir períodos','reopen'):'',undo?btn('Desfazer última ação','undo'):'')+state.history.slice(0,12).map(x=>line(x.msg,x.time)).join(''))+
  panel('Novidades · '+$('ver').textContent,'<p>Lançamento simplificado com seleção direta da operação e do pagamento. Confira o vencimento e a primeira parcela antes de salvar. O saldo usa apenas movimentações confirmadas.</p><p>Deslize uma movimentação para abrir as ações. O extrato CSV contém as ocorrências do mês. Para preservar tudo, use a cópia protegida.</p>')
@@ -163,7 +163,14 @@ function backup(mode){
 }
 let installer
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e})
-function handle(a,n){
+async function handle(a,n){
+ if(a.startsWith('chat:'))return chatAction(a,n)
+ if(a.startsWith('sim:'))return simulationAction(a,n)
+ if(a.startsWith('agenda:'))return agendaAction(a,n)
+ if(a==='details'&&String(n).startsWith('scheduled:'))return agendaAction('agenda:detail',n)
+ if(a==='startPage'){localStorage.setItem('clarezaStart',n);draw();return toast('Tela inicial atualizada.')}
+ if(a==='page'&&+n===9)return popup('Mais',actions(...[1,3,5,2,4].map(j=>btn(titles[j],'page',j))))
+ if(a==='page'&&modal.open)modal.close()
  if(a.startsWith('legal:'))return legalAction(a)
  if(a.startsWith('invest:'))return investmentAction(a,n)
  const j=+n,orig=state.rows.find(r=>r.id===n)
@@ -213,7 +220,7 @@ function handle(a,n){
  case 'backup':case 'restore':case 'protect':backup(a);break
  case 'autoCopy':change('Cópia local configurada',()=>state.auto=!state.auto);break
  case 'recover':{
- const raw=localStorage.getItem(db+'_copy')
+ const raw=await vault('copy')
  if(!raw)return toast('Nenhuma cópia local.')
  if(confirm('Voltar à última cópia local?'))read(raw,secret).then(x=>change('Cópia recuperada',()=>state=x,secret,true)).catch(()=>alert('Falha ao ler a cópia.'));break}
  case 'voice':case 'receipt':capture(a==='voice');break
@@ -230,7 +237,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 let swipe
 document.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=e.target.closest('.row')?.querySelector('[data-act="details"]');if(b&&swipe&&Math.abs(t.clientY-swipe.clientY)<30&&Math.abs(t.clientX-swipe.clientX)>75)b.click()},{passive:true})
-$('ver').textContent='1.4.0 beta'
+$('ver').textContent='2.0.0 beta'
 function tutorial(){
  if(modal.open||hidden||blocked||$('tour'))return
  const steps=[
@@ -299,6 +306,7 @@ function tutorial(){
  d.showModal();show()
  try{localStorage.setItem('clarezaTour','1')}catch{}
 }
+page=startPage()
 loadData().then(()=>{
  try{if(!saved&&!localStorage.getItem(old)&&!localStorage.getItem('clarezaTour'))tutorial()}catch{}
 })

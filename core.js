@@ -74,13 +74,15 @@ const portion=(r,i=r.index||0)=>{
  return Math.sign(r.value)*(Math.floor(total/r.parts)+(i<total%r.parts?1:0))/100
 }
 function upgrade(data){
- const obj={accounts:[{name:'Principal',value:0}],cards:[],goals:[],assets:[],investments:[],cdi:[],cdiStart:'',invAuto:false,debts:[],people:[],budgets:{},history:[],order:['Resumo','Em foco','Agenda','Categorias','Fluxo mensal','Recentes'],...data}
+ const obj={schedules:[],accounts:[{name:'Principal',value:0}],cards:[],goals:[],assets:[],investments:[],cdi:[],cdiStart:'',invAuto:false,debts:[],people:[],budgets:{},history:[],order:['Resumo','Em foco','Agenda','Categorias','Fluxo mensal','Recentes'],...data}
  for(const k of ['accounts','cards','goals','assets','debts','people','history','order'])if(!Array.isArray(obj[k]))throw Error('Formato inválido')
  if(!obj.accounts.length||!obj.budgets||typeof obj.budgets!=='object')throw Error()
  for(const r of obj.rows){
   r.account??=0;r.paid??={};r.skip??=[]
   if(!obj.accounts[r.account]||!Array.isArray(r.skip)||typeof r.paid!=='object'||!r.paid)throw Error('Dados inválidos')
  }
+ if(!Array.isArray(obj.schedules))throw Error('Agenda inválida')
+ if(obj.schedules.length)agendaValidate(obj)
  validateInvestments(obj)
  return obj
 }
@@ -91,6 +93,7 @@ function active(i){
  if(j<0||i>=r.end||(!r.recurring&&j>=r.parts)||r.skip.includes(i))continue
  list.push({...r,index:r.recurring?0:j,due:dateInMonth(r,period(i)),done:!!r.paid[i]})
  }
+ if(state.schedules?.length)list.push(...agendaMonth(state,i))
  return list
 }
 function budget(i){
@@ -104,14 +107,15 @@ function sums(i){
  return {inc,out:out||0,free:cents(inc-out-budget(i).reserve)}
 }
 function balances(){
- const b=state.accounts.map(a=>a.value)
+ const b=state.accounts.map(a=>Math.round(a.value*100))
  for(const r of state.rows)for(const [k,d] of Object.entries(r.paid)){
  if(!d||d>now()||+k>=r.end||r.skip.includes(+k))continue
  const n=portion(r,r.recurring?0:+k-ordinal(r.date))
- b[r.account]=cents(b[r.account]+n)
- if(r.to!=null)b[r.to]=cents(b[r.to]-n)
+ b[r.account]+=Math.round(n*100)
+ if(r.to!=null)b[r.to]-=Math.round(n*100)
  }
- return b
+ if(b.some(v=>!Number.isSafeInteger(v)))throw Error('Saldo excede a precisão suportada.')
+ return b.map(v=>v/100)
 }
 function invoice(date,c){
  const i=ordinal(date)+(+date.slice(-2)>c.close?1:0)+(c.due<=c.close?1:0)
@@ -138,6 +142,7 @@ function finance(price,n,rate){
 }
 function checkClosed(before,after){
  if(before.closed==null)return
+ if(before.schedules?.length||after.schedules?.length)agendaClosed(before,after)
  const snap=data=>JSON.stringify([data.accounts.map(a=>a.value),data.rows.filter(r=>ordinal(r.date)<=before.closed).map(r=>({...r,end:r.end<=before.closed?r.end:null,skip:r.skip.filter(k=>k<=before.closed),paid:Object.fromEntries(Object.entries(r.paid).filter(([k])=>+k<=before.closed))})),Object.entries(data.budgets).filter(([k])=>+k<=before.closed)])
  if(snap(before)!==snap(after))throw Error('Período fechado. Reabra em Ajustes para alterar o histórico.')
 }
@@ -173,7 +178,8 @@ function reviewImport(rows,account){
  return rows.map(r=>{
  const name=normalize(r.desc),k=ordinal(r.date),key=fingerprint(r)
  const same=known.has(key)||(repeated.get(name)||[]).some(t=>relevant(t,k)&&dateInMonth(t,r.date.slice(0,7))===r.date&&portion(t,t.recurring?0:k-ordinal(t.date))===r.value)
- const reason=r.bankId&&ids.has(r.bankId)?'Identificador OFX já encontrado':same?'Possível repetição':r.value<0&&/fatura|pag(?:amento|to|to\.)? (?:de )?cartao/.test(name)?'Confira se a fatura já está lançada':''
+ const scheduled=state.schedules?.length&&agendaMonth(state,k).some(x=>x.account===account&&fingerprint(x)===key)
+ const reason=scheduled?'Programação correspondente na agenda':r.bankId&&ids.has(r.bankId)?'Identificador OFX já encontrado':same?'Possível repetição':r.value<0&&/fatura|pag(?:amento|to|to\.)? (?:de )?cartao/.test(name)?'Confira se a fatura já está lançada':''
  known.add(key);if(r.bankId)ids.add(r.bankId)
  return {...r,account,reason,duplicate:!!reason}
  })

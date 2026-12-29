@@ -1,5 +1,5 @@
-const name='clareza-financeira-1.4.0'
-const assets=['./','./index.html','./style.css','./core.js','./investments.js','./storage.js','./ui.js','./features.js','./privacy.js','./icon.svg','./manifest.webmanifest']
+const name='clareza-financeira-2.0.0'
+const assets=['./','./index.html','./style.css','./core.js','./agenda.js','./chat.js','./vault.js','./simulations.js','./investments.js','./storage.js','./ui.js','./features.js','./privacy.js','./icon.svg','./manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil(caches.open(name).then(c=>c.addAll(assets)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('clareza-financeira-')&&k!==name).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))
 self.addEventListener('fetch',e=>{
