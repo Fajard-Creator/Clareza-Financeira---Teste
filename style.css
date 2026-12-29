@@ -94,3 +94,10 @@ a{color:var(--brand)} nav button.selected{font-weight:750}
 .legal-copy p{margin:8px 0;line-height:1.65}
 #mainContent{scroll-margin-top:10px}
 @media(prefers-reduced-motion:reduce){button:active{transform:none}}
+nav button{font-size:14px}
+nav button.selected{color:var(--brand);background:var(--tint)}
+#chatLog{scrollbar-width:thin;overscroll-behavior:contain}
+.chat-message strong{display:block;padding:10px 14px;border-radius:16px 16px 3px 16px;margin-left:auto;background:var(--tint);width:fit-content;max-width:88%;font-weight:500}
+.chat-message p{padding:4px 0 12px;white-space:pre-line;color:var(--ink)}
+#chatText{resize:vertical;padding:14px;border-color:var(--brand)}
+@media(max-width:720px){nav button{font-size:clamp(10px,2.8vw,12px)}}

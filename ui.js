@@ -1,9 +1,11 @@
 const modal=document.querySelector('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const titles=['Início','Extrato','Planejar','Carteira','Ajustes','Investimentos']
+const titles=['Início','Extrato','Planejar','Carteira','Ajustes','Investimentos','Chat','Agenda','Simulações','Mais']
 let i=current(),page=0,hidden=false,pending=[],timer,query='',kind='',count=50,theme='auto',range=6
 try{theme=localStorage.getItem('clarezaDark')||'auto'}catch{}
 const icon=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="'+d+'"/></svg>'
 const icons=['M3 10L12 3L21 10V21H15V14H9V21H3Z','M3 7H21L17 3M21 17H3L7 21','M4 20V12M12 20V4M20 20V8','M20 8V5H4V20H21V8H4M21 12H15V16H21','M3 6H8M12 6H21M3 18H13M17 18H21M8 4H12V8H8ZM13 16H17V20H13Z','M3 19H21M4 15L10 9L14 13L21 5M15 5H21V11']
+icons.push('M4 4H20V16H10L4 21Z','M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7','M5 3H19V21H5ZM8 7H16M8 12H9M12 12H13M16 12H16.1M8 16H9M12 16H13M16 16H16.1','M4 6H20M4 12H20M4 18H20')
+function startPage(){try{return localStorage.getItem('clarezaStart')==='0'?0:6}catch{return 6}}
 const btn=(title,action,n='',cl='')=>'<button type="button" class="'+cl+'" data-act="'+action+'" data-n="'+esc(n)+'">'+title+'</button>'
 const actions=(...b)=>'<div class="actions">'+b.join('')+'</div>'
 const panel=(title,s,cl='')=>'<section class="'+cl+'">'+(title?'<h2>'+title+'</h2>':'')+s+'</section>'
@@ -36,14 +38,15 @@ $('next').onclick=()=>{i++;draw()};$('prev').onclick=()=>{i--;draw()}
 $('month').onchange=e=>{if(e.target.value)i=ordinal(e.target.value);draw()}
 function go(n){const navFocus=document.activeElement?.closest('nav');page=n;count=50;draw();scrollTo(0,0);if(navFocus)document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true})}
 function draw(){
- paint();for(const k of ['month','prev','next'])$(k).hidden=page===5;$('month').value=period(i);$('add').disabled=hidden
+ paint();for(const k of ['month','prev','next'])$(k).hidden=page===5||page===8;$('month').value=period(i);$('add').disabled=hidden
  document.querySelector('h1').textContent=titles[page]
  document.querySelector('nav').setAttribute('aria-label','Navegação principal')
- document.querySelector('nav').innerHTML=[0,1,2,3,5,4].map(j=>btn(icon(icons[j])+titles[j],'page',j,j===page?'selected':'')).join('')
- document.querySelector('nav button[data-n="'+page+'"]').setAttribute('aria-current','page')
+ document.querySelector('nav').innerHTML=[0,7,6,8,9].map(j=>btn(icon(icons[j])+titles[j],'page',j,j===([1,2,3,4,5].includes(page)?9:page)?'selected':'')).join('')
+ document.querySelector('nav button.selected').setAttribute('aria-current','page')
  $('hide').innerHTML=icon('M2 12Q12 -3 22 12Q12 27 2 12M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12'+(hidden?'M3 3L21 21':''))
  $('hide').setAttribute('aria-label',hidden?'Mostrar valores':'Ocultar valores');$('hide').setAttribute('aria-pressed',String(hidden))
- $('view').innerHTML=hidden?panel('Valores ocultos','Seus dados estão fora da tela.'+actions(btn('Mostrar valores','reveal')),'wide'):[home,ledger,plan,wallet,settings,investments][page]()
+ $('view').innerHTML=hidden?panel('Valores ocultos','Seus dados estão fora da tela.'+actions(btn('Mostrar valores','reveal')),'wide'):[home,ledger,plan,wallet,settings,investments,chatView,agendaView,simulationView][page]()
+ if(page===6&&!hidden)chatScroll()
  if(!hidden&&page===5&&$('invSearch')){$('invSearch').oninput=e=>{invFilter=e.target.value;const tmp=document.createElement('div');tmp.innerHTML=investments();$('invList').innerHTML=tmp.querySelector('#invList').innerHTML}}
  if(!hidden&&page===1){$('search').oninput=e=>{query=e.target.value;count=50;$('list').innerHTML=listing()};$('kind').onchange=e=>{kind=+e.target.value;count=50;$('list').innerHTML=listing()}}
 }

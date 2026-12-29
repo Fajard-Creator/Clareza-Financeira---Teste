@@ -1,0 +1,21 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+vm.runInNewContext(['core.js','simulations.js'].map(f=>fs.readFileSync(__dirname+'/'+f,'utf8')).join('\n')+`
+const state={rows:[],budgets:{},reserve:0},snapshot=JSON.stringify(state)
+const p={start:current(),months:12,initial:0,monthly:1000,rate:0,kind:0}
+assert.equal(simCalculate(p).value,12000)
+assert.equal(simCalculate({...p,kind:1,target:50000}).value,4166.67)
+assert.equal(simCalculate({...p,kind:2,price:100,months:3}).rows[0].payment,33.34)
+assert.equal(simCalculate({...p,kind:3,initial:1000,monthly:0,rate:1,months:2}).value,1020.1)
+assert.equal(simCalculate({...p,kind:4}).value,0)
+assert.throws(()=>simCalculate({...p,months:0}))
+const esc=String,line=(...a)=>a.join(' '),actions=(...a)=>a.join(' '),btn=String
+assert.match(simulationChat('Quanto terei acumulado em 12 meses guardando R$ 1.000 por mês?'),/12[.]000,00/)
+assert.match(simulationChat('Quanto preciso economizar mensalmente para alcançar R$ 50 mil?'),/Prazo/)
+assert.match(simulationChat('12 meses'),/4[.]166,67/)
+assert.match(simulationChat('Se eu comprar um carro parcelado, como ficará meu orçamento?'),/financiado/)
+assert.match(simulationChat('50000'),/Prazo/)
+assert.match(simulationChat('24 meses'),/Taxa/)
+assert.match(simulationChat('sem juros'),/50[.]000,00/)
+assert.equal(snapshot,JSON.stringify(state))
+`,{assert,TextEncoder})
+console.log('Simulações e isolamento do saldo OK')

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 const {chromium,webkit,devices}=require('playwright')
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path')
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'}
+const types={'.mjs':'application/javascript','.wasm':'application/wasm','.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'}
 const root=__dirname
 const server=http.createServer((req,res)=>{
  const file=path.join(root,req.url==='/'?'index.html':req.url.split('?')[0])
@@ -19,7 +19,11 @@ async function run(engine,descriptor,name){
  await p.route('https://api.coinbase.com/**',r=>r.fulfill({json:{data:{base:'BTC',currency:'BRL',amount:'550000'}}}))
  await p.route('https://api.bcb.gov.br/**',r=>r.fulfill({json:Array.from({length:5},(_,i)=>({data:before(4-i).split('-').reverse().join('/'),valor:'0.05'}))}))
  await p.route('https://api.mercadobitcoin.net/**',r=>r.fulfill({status:503,body:'unavailable'}))
- const click=async name=>p.getByRole('button',{name,exact:true}).click()
+ const click=async name=>{
+ await p.waitForFunction(()=>!busy)
+ if(['Investimentos','Extrato','Ajustes'].includes(name))await p.locator('nav [data-n="9"]').click()
+ await p.getByRole('button',{name,exact:true}).click()
+ }
  const fill=async (id,v)=>p.locator('#'+id).fill(v)
  const view=()=>p.locator('#view').innerText()
  const width=async()=>{const x=await p.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.ok(x.scroll<=x.width+1,JSON.stringify(x))}
@@ -53,10 +57,18 @@ async function run(engine,descriptor,name){
  await p.evaluate(()=>localStorage.setItem('qa_other_app','preserve'))
  await fill('eraseConfirm','APAGAR')
  await Promise.all([p.waitForNavigation(),click('Apagar definitivamente')])
- await p.waitForFunction(()=>document.querySelector('#ver').textContent.includes('1.4.0'))
+ await p.waitForFunction(()=>document.querySelector('#ver').textContent.includes('2.0.0'))
  assert.equal(await p.evaluate(()=>localStorage.getItem('clareza_v6')),null)
  assert.equal(await p.evaluate(()=>localStorage.getItem('qa_other_app')),'preserve')
  await click('Investimentos');assert.doesNotMatch(await view(),/Teste B/);await width()
+ await require('./chat-browser.cjs')(p)
+ await p.waitForFunction(()=>!busy)
+ await click('Agenda');await click('+ Agendar');await fill('agDesc','Teste agenda');await fill('agValue','18');await fill('agCat','Outros')
+ await p.locator('dialog[open] .primary').click()
+ await p.waitForFunction(()=>!busy&&state.schedules.length===1)
+ await p.reload();await click('Agenda');assert.match(await view(),/Teste agenda/)
+ await click('Simulações');await click('Acumular dinheiro');await fill('monthly','1000');await fill('months','12');await click('Calcular')
+ assert.match(await p.locator('dialog[open]').innerText(),/12.000,00/)
  assert.deepEqual(errors,[])
  console.log(name+': cadastro, aporte, edição, CDI, cotação simulada, busca, claro/escuro, persistência, privacidade, consentimento de voz, exclusão seletiva e largura OK.')
  }finally{await browser.close()}
